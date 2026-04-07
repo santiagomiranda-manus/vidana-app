@@ -168,35 +168,39 @@ export default function ComprasPage() {
     if (!pr) return;
     const nowISO = new Date().toISOString();
 
-    if (pr.status === 'pendiente_accionistas') {
-      const updatedApprovals = {
-        ...pr.shareholderApprovals,
-        [user!.uid]: { name: userProfile.name, approved: true, approvedAt: nowISO },
-      };
-      const allApproved = Object.values(updatedApprovals).every(v => v.approved);
-      await updateDoc(doc(firestore, `companies/${companyId}/purchaseRequests/${prId}`), {
-        [`shareholderApprovals.${user!.uid}`]: { name: userProfile.name, approved: true, approvedAt: nowISO },
-        ...(allApproved ? {
-          status: 'aprobado',
-          approvedAt: nowISO,
-          updatedAt: nowISO,
-          lastStatusChangedAt: nowISO,
-          remindersSent: { day1: false, day2: false, day5: false },
-        } : { updatedAt: nowISO }),
-      });
-      toast({ title: allApproved ? '🎉 Solicitud completamente aprobada' : 'Voto registrado' });
-      return;
-    }
+    try {
+      if (pr.status === 'pendiente_accionistas') {
+        const updatedApprovals = {
+          ...pr.shareholderApprovals,
+          [user!.uid]: { name: userProfile.name, approved: true, approvedAt: nowISO },
+        };
+        const allApproved = Object.values(updatedApprovals).every(v => v.approved);
+        await updateDoc(doc(firestore, `companies/${companyId}/purchaseRequests/${prId}`), {
+          [`shareholderApprovals.${user!.uid}`]: { name: userProfile.name, approved: true, approvedAt: nowISO },
+          ...(allApproved ? {
+            status: 'aprobado',
+            approvedAt: nowISO,
+            updatedAt: nowISO,
+            lastStatusChangedAt: nowISO,
+            remindersSent: { day1: false, day2: false, day5: false },
+          } : { updatedAt: nowISO }),
+        });
+        toast({ title: allApproved ? '🎉 Solicitud completamente aprobada' : 'Voto registrado' });
+        return;
+      }
 
-    const nextStatus = getNextStatus(pr.status);
-    if (!nextStatus) return;
-    await updateDoc(doc(firestore, `companies/${companyId}/purchaseRequests/${prId}`), {
-      status: nextStatus,
-      updatedAt: nowISO,
-      lastStatusChangedAt: nowISO,
-      remindersSent: { day1: false, day2: false, day5: false },
-    });
-    toast({ title: 'Solicitud aprobada', description: pr.title });
+      const nextStatus = getNextStatus(pr.status);
+      if (!nextStatus) return;
+      await updateDoc(doc(firestore, `companies/${companyId}/purchaseRequests/${prId}`), {
+        status: nextStatus,
+        updatedAt: nowISO,
+        lastStatusChangedAt: nowISO,
+        remindersSent: { day1: false, day2: false, day5: false },
+      });
+      toast({ title: 'Solicitud aprobada', description: pr.title });
+    } catch {
+      toast({ title: 'Error al aprobar', variant: 'destructive' });
+    }
   };
 
   const handleReject = async (prId: string, reason: string) => {
@@ -204,18 +208,22 @@ export default function ComprasPage() {
     const pr = allPrs.find(p => p.id === prId);
     if (!pr) return;
     const nowISO = new Date().toISOString();
-    await updateDoc(doc(firestore, `companies/${companyId}/purchaseRequests/${prId}`), {
-      status: 'rechazado',
-      rejectedBy: user!.uid,
-      rejectedByName: userProfile.name,
-      rejectedAt: nowISO,
-      rejectedStep: pr.status,
-      rejectionReason: reason,
-      updatedAt: nowISO,
-      lastStatusChangedAt: nowISO,
-      remindersSent: { day1: false, day2: false, day5: false },
-    });
-    toast({ title: 'Solicitud rechazada', description: pr.title });
+    try {
+      await updateDoc(doc(firestore, `companies/${companyId}/purchaseRequests/${prId}`), {
+        status: 'rechazado',
+        rejectedBy: user!.uid,
+        rejectedByName: userProfile.name,
+        rejectedAt: nowISO,
+        rejectedStep: pr.status,
+        rejectionReason: reason,
+        updatedAt: nowISO,
+        lastStatusChangedAt: nowISO,
+        remindersSent: { day1: false, day2: false, day5: false },
+      });
+      toast({ title: 'Solicitud rechazada', description: pr.title });
+    } catch {
+      toast({ title: 'Error al rechazar', variant: 'destructive' });
+    }
   };
 
   const handleAddComment = async (prId: string, comment: PurchaseRequestComment) => {
