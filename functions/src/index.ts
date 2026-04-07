@@ -1,6 +1,5 @@
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
-import { onDocumentCreated } from 'firebase-functions/v2/firestore';
-import { onDocumentUpdated } from 'firebase-functions/v2/firestore';
+import { onDocumentCreated, onDocumentUpdated, onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
 import { initializeApp } from 'firebase-admin/app';
@@ -590,6 +589,212 @@ export const sendOrderReady = onDocumentUpdated(
 
     if (error) {
       console.error('[sendOrderReady] Resend error:', JSON.stringify(error));
+    }
+  }
+);
+
+// --- Purchase Request Notifications ---
+
+function buildProcurementEmailHtml(opts: {
+  subject: string;
+  bodyHtml: string;
+}): string {
+  return `<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
+<body style="margin:0;padding:0;background-color:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f4f5;padding:40px 0;">
+    <tr><td align="center">
+      <table width="520" cellpadding="0" cellspacing="0" style="max-width:520px;width:100%;">
+        <tr><td style="background:linear-gradient(135deg,#1d4ed8 0%,#2563eb 100%);height:6px;border-radius:12px 12px 0 0;"></td></tr>
+        <tr><td style="background:#ffffff;padding:36px 32px 32px;border-radius:0 0 12px 12px;box-shadow:0 4px 24px rgba(0,0,0,0.08);">
+          <div style="text-align:center;margin-bottom:24px;">
+            <img src="https://vidana.com.mx/logos/logo.png" alt="Vidana" width="140" style="display:inline-block;height:auto;" />
+          </div>
+          ${opts.bodyHtml}
+          <hr style="border:none;border-top:1px solid #e5e7eb;margin:24px 0;" />
+          <div style="text-align:center;">
+            <a href="${APP_URL}/compras" style="display:inline-block;background:linear-gradient(135deg,#1d4ed8 0%,#2563eb 100%);color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;padding:12px 28px;border-radius:8px;">
+              Ver en Vidana
+            </a>
+          </div>
+        </td></tr>
+        <tr><td style="padding:20px 0;text-align:center;">
+          <p style="margin:0;font-size:12px;color:#9ca3af;">Gestión de comedores empresariales · Vidana</p>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`;
+}
+
+async function getUserEmailsByRole(db: ReturnType<typeof getFirestore>, companyId: string, role: string): Promise<{ email: string; name: string }[]> {
+  const snap = await db.collection('users')
+    .where('companyId', '==', companyId)
+    .where('role', '==', role)
+    .get();
+  return snap.docs
+    .map(d => ({ email: d.data().email as string, name: d.data().name as string }))
+    .filter(u => !!u.email);
+}
+
+async function sendBulkEmail(resend: InstanceType<typeof Resend>, recipients: { email: string; name: string }[], subject: string, html: string): Promise<void> {
+  await Promise.all(recipients.map(r =>
+    resend.emails.send({
+      from: 'Vidana Compras <compras@vidana.com.mx>',
+      to: [r.email],
+      subject,
+      html,
+    }).catch(err => console.error(`[procurement email] Failed to send to ${r.email}:`, err))
+  ));
+}
+
+export const onPurchaseRequestWrite = onDocumentWritten(
+  { document: 'companies/{companyId}/purchaseRequests/{prId}', secrets: [resendApiKey] },
+  async (event) => {
+    const before = event.data?.before?.data();
+    const after = event.data?.after?.data();
+    if (!after) return; // deletion — ignore
+    if (before?.status === after.status) return; // no status change — ignore
+
+    const companyId = event.params.companyId;
+    const db = getFirestore();
+    const resend = new Resend(resendApiKey.value());
+    const newStatus: string = after.status;
+    const prTitle: string = escapeHtml(after.title ?? 'Solicitud');
+    const prAmount: string = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 }).format(after.totalAmount ?? 0);
+    const requesterName: string = escapeHtml(after.createdByName ?? '');
+
+    const bodyBase = `
+      <h2 style="margin:0 0 8px;font-size:20px;font-weight:600;color:#111827;text-align:center;">Solicitud de Compra</h2>
+      <table width="100%" cellpadding="6" style="border-collapse:collapse;font-size:14px;color:#374151;margin:16px 0;">
+        <tr style="border-bottom:1px solid #e5e7eb;">
+          <td style="font-weight:600;width:120px;">Título</td><td>${prTitle}</td>
+        </tr>
+        <tr style="border-bottom:1px solid #e5e7eb;">
+          <td style="font-weight:600;">Monto</td><td>${prAmount}</td>
+        </tr>
+        <tr>
+          <td style="font-weight:600;">Solicitante</td><td>${requesterName}</td>
+        </tr>
+      </table>`;
+
+    if (newStatus === 'pendiente_coo') {
+      const recipients = await getUserEmailsByRole(db, companyId, 'coo');
+      if (recipients.length > 0) {
+        const html = buildProcurementEmailHtml({
+          subject: `Nueva solicitud de compra: ${prTitle}`,
+          bodyHtml: `${bodyBase}<p style="font-size:14px;color:#374151;margin-top:16px;">Se requiere tu aprobación como COO para continuar el proceso.</p>`,
+        });
+        await sendBulkEmail(resend, recipients, `Nueva solicitud de compra: ${after.title ?? ''}`, html);
+      }
+    }
+
+    if (newStatus === 'pendiente_finanzas') {
+      const recipients = await getUserEmailsByRole(db, companyId, 'finanzas');
+      if (recipients.length > 0) {
+        const html = buildProcurementEmailHtml({
+          subject: `Solicitud aprobada por COO — revisión de Finanzas: ${prTitle}`,
+          bodyHtml: `${bodyBase}<p style="font-size:14px;color:#374151;margin-top:16px;">El COO ha aprobado esta solicitud. Se requiere tu aprobación de Finanzas.</p>`,
+        });
+        await sendBulkEmail(resend, recipients, `Revisión Finanzas: ${after.title ?? ''}`, html);
+      }
+    }
+
+    if (newStatus === 'pendiente_ceo') {
+      const recipients = await getUserEmailsByRole(db, companyId, 'ceo');
+      if (recipients.length > 0) {
+        const html = buildProcurementEmailHtml({
+          subject: `Solicitud pendiente de tu aprobación (CEO): ${prTitle}`,
+          bodyHtml: `${bodyBase}<p style="font-size:14px;color:#374151;margin-top:16px;">COO y Finanzas han aprobado esta solicitud. Se requiere tu aprobación final como CEO.</p>`,
+        });
+        await sendBulkEmail(resend, recipients, `Aprobación CEO requerida: ${after.title ?? ''}`, html);
+      }
+    }
+
+    if (newStatus === 'pendiente_accionistas') {
+      const recipients = await getUserEmailsByRole(db, companyId, 'accionista');
+      if (recipients.length > 0) {
+        const html = buildProcurementEmailHtml({
+          subject: `Tu voto es requerido — Solicitud de compra: ${prTitle}`,
+          bodyHtml: `${bodyBase}<p style="font-size:14px;color:#374151;margin-top:16px;">El CEO ha aprobado esta solicitud. Se requiere tu voto como accionista para la aprobación final (se necesita aprobación unánime).</p>`,
+        });
+        await sendBulkEmail(resend, recipients, `Voto de accionista requerido: ${after.title ?? ''}`, html);
+      }
+    }
+
+    // A shareholder just voted — notify remaining pending shareholders
+    if (newStatus === 'pendiente_accionistas' && before?.status === 'pendiente_accionistas') {
+      const allVotes: Record<string, any> = after.shareholderApprovals ?? {};
+      const pendingUids = Object.entries(allVotes).filter(([, v]) => !(v as any).approved && (v as any).approvedAt === null).map(([uid]) => uid);
+      if (pendingUids.length > 0) {
+        const totalVoters = Object.keys(allVotes).length;
+        const approvedCount = Object.values(allVotes).filter((v: any) => v.approved).length;
+        const html = buildProcurementEmailHtml({
+          subject: `Recordatorio de voto — Solicitud: ${prTitle}`,
+          bodyHtml: `${bodyBase}<p style="font-size:14px;color:#374151;margin-top:16px;">${approvedCount} de ${totalVoters} accionistas han aprobado. Tu voto sigue siendo necesario para la aprobación unánime.</p>`,
+        });
+        const pendingDocs = await Promise.all(pendingUids.map(uid => db.collection('users').doc(uid).get()));
+        const pendingRecipients = pendingDocs
+          .filter(d => d.exists)
+          .map(d => ({ email: d.data()!.email as string, name: d.data()!.name as string }))
+          .filter(u => !!u.email);
+        await sendBulkEmail(resend, pendingRecipients, `Voto pendiente: ${after.title ?? ''}`, html);
+      }
+    }
+
+    if (newStatus === 'aprobado') {
+      const [cooUsers, finanzasUsers, ceoUsers, accionistaUsers] = await Promise.all([
+        getUserEmailsByRole(db, companyId, 'coo'),
+        getUserEmailsByRole(db, companyId, 'finanzas'),
+        getUserEmailsByRole(db, companyId, 'ceo'),
+        getUserEmailsByRole(db, companyId, 'accionista'),
+      ]);
+      const creatorDoc = await db.collection('users').doc(after.createdBy).get();
+      const creatorRecipient = creatorDoc.exists ? [{ email: creatorDoc.data()!.email as string, name: creatorDoc.data()!.name as string }] : [];
+      const allRecipients = [...creatorRecipient, ...cooUsers, ...finanzasUsers, ...ceoUsers, ...accionistaUsers]
+        .filter((r, i, arr) => arr.findIndex(x => x.email === r.email) === i);
+      const html = buildProcurementEmailHtml({
+        subject: `✅ Solicitud aprobada: ${prTitle}`,
+        bodyHtml: `${bodyBase}<p style="font-size:14px;color:#374151;margin-top:16px;font-weight:600;text-align:center;color:#15803d;">La solicitud ha sido aprobada por todos. Ya puede ejecutarse.</p>`,
+      });
+      await sendBulkEmail(resend, allRecipients, `✅ Aprobado: ${after.title ?? ''}`, html);
+    }
+
+    if (newStatus === 'rechazado') {
+      const rejectedStep: string = after.rejectedStep ?? '';
+      const rejectionReason: string = escapeHtml(after.rejectionReason ?? '');
+      const rejectedByName: string = escapeHtml(after.rejectedByName ?? '');
+
+      const prevStepRoleMap: Record<string, string> = {
+        pendiente_coo: 'creator',
+        pendiente_finanzas: 'coo',
+        pendiente_ceo: 'finanzas',
+        pendiente_accionistas: 'ceo',
+      };
+      const prevRole = prevStepRoleMap[rejectedStep];
+      let recipients: { email: string; name: string }[] = [];
+
+      if (prevRole === 'creator') {
+        const creatorDoc = await db.collection('users').doc(after.createdBy).get();
+        if (creatorDoc.exists) recipients = [{ email: creatorDoc.data()!.email as string, name: creatorDoc.data()!.name as string }];
+      } else if (prevRole) {
+        recipients = await getUserEmailsByRole(db, companyId, prevRole);
+      }
+
+      if (recipients.length > 0) {
+        const html = buildProcurementEmailHtml({
+          subject: `❌ Solicitud rechazada: ${prTitle}`,
+          bodyHtml: `${bodyBase}
+            <div style="background:#fef2f2;border:1px solid #fca5a5;border-radius:8px;padding:14px;margin-top:16px;">
+              <p style="margin:0;font-size:14px;font-weight:600;color:#dc2626;">Rechazado por ${rejectedByName}</p>
+              <p style="margin:8px 0 0;font-size:14px;color:#374151;">${rejectionReason}</p>
+            </div>
+            <p style="font-size:14px;color:#374151;margin-top:16px;">Por favor revisa la solicitud, realiza los ajustes necesarios y reenvíala.</p>`,
+        });
+        await sendBulkEmail(resend, recipients, `❌ Rechazado: ${after.title ?? ''}`, html);
+      }
     }
   }
 );
