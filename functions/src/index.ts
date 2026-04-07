@@ -1,5 +1,6 @@
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { onDocumentCreated, onDocumentUpdated, onDocumentWritten } from 'firebase-functions/v2/firestore';
+import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
 import { initializeApp } from 'firebase-admin/app';
@@ -794,6 +795,96 @@ export const onPurchaseRequestWrite = onDocumentWritten(
             <p style="font-size:14px;color:#374151;margin-top:16px;">Por favor revisa la solicitud, realiza los ajustes necesarios y reenvíala.</p>`,
         });
         await sendBulkEmail(resend, recipients, `❌ Rechazado: ${after.title ?? ''}`, html);
+      }
+    }
+  }
+);
+
+// --- Purchase Request Reminder Emails (scheduled daily) ---
+
+export const sendPurchaseReminders = onSchedule(
+  { schedule: 'every 24 hours', secrets: [resendApiKey] },
+  async () => {
+    const db = getFirestore();
+    const resend = new Resend(resendApiKey.value());
+    const now = Date.now();
+
+    const PENDING_STATUSES = [
+      'pendiente_coo',
+      'pendiente_finanzas',
+      'pendiente_ceo',
+      'pendiente_accionistas',
+    ];
+
+    for (const status of PENDING_STATUSES) {
+      const snap = await db.collectionGroup('purchaseRequests')
+        .where('status', '==', status)
+        .get();
+
+      for (const docSnap of snap.docs) {
+        const pr = docSnap.data();
+        const lastChanged = pr.lastStatusChangedAt ? new Date(pr.lastStatusChangedAt).getTime() : 0;
+        const elapsedHours = (now - lastChanged) / (1000 * 60 * 60);
+        const companyId: string = pr.companyId;
+        const remindersSent = pr.remindersSent ?? { day1: false, day2: false, day5: false };
+
+        const shouldSend =
+          (elapsedHours >= 24 && !remindersSent.day1) ||
+          (elapsedHours >= 48 && !remindersSent.day2) ||
+          (elapsedHours >= 120 && !remindersSent.day5);
+
+        if (!shouldSend) continue;
+
+        const roleMap: Record<string, string> = {
+          pendiente_coo: 'coo',
+          pendiente_finanzas: 'finanzas',
+          pendiente_ceo: 'ceo',
+          pendiente_accionistas: 'accionista',
+        };
+        const targetRole = roleMap[status];
+
+        let recipients: { email: string; name: string }[] = [];
+        if (status === 'pendiente_accionistas') {
+          const votes: Record<string, any> = pr.shareholderApprovals ?? {};
+          const pendingUids = Object.entries(votes).filter(([, v]) => !v.approved && v.approvedAt == null).map(([uid]) => uid);
+          const docs = await Promise.all(pendingUids.map(uid => db.collection('users').doc(uid).get()));
+          recipients = docs.filter(d => d.exists).map(d => ({ email: d.data()!.email as string, name: d.data()!.name as string })).filter(u => !!u.email);
+        } else {
+          recipients = await getUserEmailsByRole(db, companyId, targetRole);
+        }
+
+        if (recipients.length === 0) continue;
+
+        const prTitle = escapeHtml(pr.title ?? 'Solicitud de compra');
+        const prAmount = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 }).format(pr.totalAmount ?? 0);
+        const daysWaiting = Math.floor(elapsedHours / 24);
+
+        const html = buildProcurementEmailHtml({
+          subject: `⏰ Recordatorio: solicitud pendiente de aprobación`,
+          bodyHtml: `
+            <h2 style="margin:0 0 8px;font-size:20px;font-weight:600;color:#111827;text-align:center;">Solicitud pendiente</h2>
+            <p style="font-size:14px;color:#374151;text-align:center;margin-bottom:16px;">Tienes una solicitud de compra esperando tu revisión desde hace <strong>${daysWaiting} día${daysWaiting !== 1 ? 's' : ''}</strong>.</p>
+            <table width="100%" cellpadding="6" style="border-collapse:collapse;font-size:14px;color:#374151;margin:0 0 16px;">
+              <tr style="border-bottom:1px solid #e5e7eb;">
+                <td style="font-weight:600;width:120px;">Título</td><td>${prTitle}</td>
+              </tr>
+              <tr style="border-bottom:1px solid #e5e7eb;">
+                <td style="font-weight:600;">Monto</td><td>${prAmount}</td>
+              </tr>
+              <tr>
+                <td style="font-weight:600;">Solicitante</td><td>${escapeHtml(pr.createdByName ?? '')}</td>
+              </tr>
+            </table>`,
+        });
+
+        await sendBulkEmail(resend, recipients, `⏰ Recordatorio: ${pr.title ?? 'Solicitud pendiente'}`, html);
+
+        const updatedFlags = { ...remindersSent };
+        if (elapsedHours >= 24) updatedFlags.day1 = true;
+        if (elapsedHours >= 48) updatedFlags.day2 = true;
+        if (elapsedHours >= 120) updatedFlags.day5 = true;
+
+        await docSnap.ref.update({ remindersSent: updatedFlags });
       }
     }
   }
