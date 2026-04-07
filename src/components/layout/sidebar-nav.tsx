@@ -6,7 +6,7 @@ import { type LucideIcon } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
-export type UserRole = 'admin' | 'operations' | 'user' | 'customer';
+export type UserRole = 'admin' | 'operations' | 'user' | 'customer' | 'coo' | 'finanzas' | 'ceo' | 'accionista';
 
 export interface NavItem {
   href: string;
@@ -23,8 +23,8 @@ export interface NavGroup {
   items: NavItem[];
 }
 
-/** Role hierarchy: admin > operations > user */
-const ROLE_LEVEL: Record<UserRole, number> = { admin: 3, operations: 2, user: 1, customer: 0 };
+/** Role hierarchy: admin > operations/coo/finanzas/ceo/accionista > user > customer */
+const ROLE_LEVEL: Record<UserRole, number> = { admin: 3, operations: 2, coo: 2, finanzas: 2, ceo: 2, accionista: 2, user: 1, customer: 0 };
 
 function hasAccess(userRole: UserRole, requiredRole: UserRole): boolean {
   return ROLE_LEVEL[userRole] >= ROLE_LEVEL[requiredRole];

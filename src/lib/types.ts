@@ -113,7 +113,7 @@ export interface UserProfile {
     uid: string;
     name: string;
     email: string;
-    role: 'admin' | 'operations' | 'user' | 'customer';
+    role: 'admin' | 'operations' | 'user' | 'customer' | 'coo' | 'finanzas' | 'ceo' | 'accionista';
     companyId?: string;
     photoURL?: string;
     phone?: string;
@@ -222,6 +222,85 @@ export interface PurchaseOrder {
   receivedAt?: string; // ISO-8601
   createdBy: string;
   companyId: string; // denormalized — required for collectionGroup queries in costos
+}
+
+// ─── Procurement (Compras) ────────────────────────────────────────────────────
+
+export type PurchaseRequestStatus =
+  | 'borrador'
+  | 'pendiente_coo'
+  | 'pendiente_finanzas'
+  | 'pendiente_ceo'
+  | 'pendiente_accionistas'
+  | 'aprobado'
+  | 'rechazado'
+  | 'cancelado';
+
+export type PurchaseRequestCategory =
+  | 'insumos'
+  | 'equipo'
+  | 'servicios'
+  | 'mantenimiento'
+  | 'otro';
+
+export interface PurchaseRequestItem {
+  description: string;
+  quantity: number;
+  unitCost: number;   // MXN
+  totalCost: number;  // quantity * unitCost
+}
+
+export interface PurchaseRequestComment {
+  uid: string;
+  name: string;
+  role: string;
+  text: string;
+  createdAt: string;  // ISO-8601
+}
+
+export interface ShareholderVote {
+  name: string;
+  approved: boolean;
+  approvedAt: string | null;  // ISO-8601 or null if pending
+}
+
+export interface PurchaseRequest {
+  id?: string;
+  // Content
+  title: string;
+  description: string;
+  category: PurchaseRequestCategory;
+  items: PurchaseRequestItem[];
+  totalAmount: number;         // MXN — sum of all item totalCost values
+  supplierId?: string;
+  supplierName?: string;       // denormalized
+  // Workflow
+  status: PurchaseRequestStatus;
+  rejectedBy?: string;         // uid
+  rejectedByName?: string;
+  rejectedAt?: string;         // ISO-8601
+  rejectedStep?: PurchaseRequestStatus;
+  rejectionReason?: string;
+  // Shareholder unanimous tracking (key = shareholder uid)
+  shareholderApprovals: Record<string, ShareholderVote>;
+  // Comments
+  comments: PurchaseRequestComment[];
+  // Meta
+  createdBy: string;           // uid
+  createdByName: string;       // denormalized
+  companyId: string;           // denormalized for collectionGroup queries
+  cafeteriaId?: string;
+  // Timestamps
+  createdAt: string;           // ISO-8601
+  updatedAt: string;           // ISO-8601
+  approvedAt?: string;         // ISO-8601 — set when status → aprobado
+  // Reminder tracking
+  lastStatusChangedAt: string; // ISO-8601 — reset on every status change
+  remindersSent: {
+    day1: boolean;
+    day2: boolean;
+    day5: boolean;
+  };
 }
 
 // ─── Recipes ──────────────────────────────────────────────────────────────────
