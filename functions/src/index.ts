@@ -715,13 +715,39 @@ export const onPurchaseRequestWrite = onDocumentWritten(
     }
 
     if (newStatus === 'pendiente_accionistas') {
-      const recipients = await getUserEmailsByRole(db, companyId, 'accionista');
-      if (recipients.length > 0) {
-        const html = buildProcurementEmailHtml({
-          subject: `Tu voto es requerido — Solicitud de compra: ${prTitle}`,
-          bodyHtml: `${bodyBase}<p style="font-size:14px;color:#374151;margin-top:16px;">El CEO ha aprobado esta solicitud. Se requiere tu voto como accionista para la aprobación final (se necesita aprobación unánime).</p>`,
-        });
-        await sendBulkEmail(resend, recipients, `Voto de accionista requerido: ${after.title ?? ''}`, html);
+      // Query shareholders by role to both seed the approvals map and send emails
+      const shareholdersSnap = await db.collection('users')
+        .where('companyId', '==', companyId)
+        .where('role', '==', 'accionista')
+        .get();
+
+      if (shareholdersSnap.docs.length > 0) {
+        // Seed shareholderApprovals with all shareholders set to pending
+        const approvalSeeds: Record<string, { name: string; approved: boolean; approvedAt: null }> = {};
+        const emailRecipients: { email: string; name: string }[] = [];
+
+        for (const d of shareholdersSnap.docs) {
+          const data = d.data();
+          approvalSeeds[d.id] = { name: data.name as string, approved: false, approvedAt: null };
+          if (data.email) emailRecipients.push({ email: data.email as string, name: data.name as string });
+        }
+
+        // Update the document with seeded approvals (only if the map is currently empty)
+        const currentApprovals = after.shareholderApprovals ?? {};
+        if (Object.keys(currentApprovals).length === 0) {
+          await db.collection(`companies/${companyId}/purchaseRequests`).doc(event.params.prId).update({
+            shareholderApprovals: approvalSeeds,
+          });
+        }
+
+        // Send email notifications
+        if (emailRecipients.length > 0) {
+          const html = buildProcurementEmailHtml({
+            subject: `Tu voto es requerido — Solicitud de compra: ${prTitle}`,
+            bodyHtml: `${bodyBase}<p style="font-size:14px;color:#374151;margin-top:16px;">El CEO ha aprobado esta solicitud. Se requiere tu voto como accionista para la aprobación final (se necesita aprobación unánime).</p>`,
+          });
+          await sendBulkEmail(resend, emailRecipients, `Voto de accionista requerido: ${after.title ?? ''}`, html);
+        }
       }
     }
 
