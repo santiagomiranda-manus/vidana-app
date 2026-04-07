@@ -32,13 +32,11 @@ export function PurchaseRequestForm({ initial, onSubmit, onSaveDraft, submitLabe
   const [savingDraft, setSavingDraft] = useState(false);
 
   useEffect(() => {
-    if (initial) {
-      setTitle(initial.title);
-      setDescription(initial.description);
-      setCategory(initial.category);
-      setSupplierName(initial.supplierName ?? '');
-      setItems(initial.items?.length ? initial.items : [emptyItem()]);
-    }
+    setTitle(initial?.title ?? '');
+    setDescription(initial?.description ?? '');
+    setCategory(initial?.category ?? 'insumos');
+    setSupplierName(initial?.supplierName ?? '');
+    setItems(initial?.items?.length ? initial.items : [emptyItem()]);
   }, [initial]);
 
   const updateItem = (idx: number, field: keyof PurchaseRequestItem, value: string | number) => {
