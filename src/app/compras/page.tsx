@@ -1,0 +1,396 @@
+'use client';
+
+import { useState, useEffect, useMemo } from 'react';
+import { useRouter } from 'next/navigation';
+import { useFirebase, useCollection, useMemoFirebase, useUser, useDoc } from '@/firebase';
+import {
+  collection, query, orderBy, doc,
+  addDoc, updateDoc, arrayUnion,
+} from 'firebase/firestore';
+import { startOfMonth } from 'date-fns';
+import { toZonedTime } from 'date-fns-tz';
+import { AppShell, PageHeader } from '@/components/layout';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Loader2, Plus, FileCheck, ClipboardList, PenLine } from 'lucide-react';
+import { formatDistanceToNow } from 'date-fns';
+import { es } from 'date-fns/locale';
+import { useToast } from '@/hooks/use-toast';
+import { APP_TIMEZONE } from '@/lib/constants';
+import type {
+  UserProfile, PurchaseRequest, PurchaseRequestComment, PurchaseRequestStatus,
+} from '@/lib/types';
+import {
+  getStatusLabel, getStatusColors, getApprovalStep, formatMXN, getNextStatus, CATEGORY_LABELS,
+} from '@/lib/procurement';
+import { PurchaseRequestForm } from './components/PurchaseRequestForm';
+import { PurchaseRequestDetailSheet } from './components/PurchaseRequestDetailSheet';
+import { ApproverView } from './components/ApproverView';
+import { ShareholderView } from './components/ShareholderView';
+
+const CREATOR_ROLES = ['admin', 'operations'];
+const APPROVER_ROLES = ['coo', 'finanzas', 'ceo'];
+
+function StatusBadge({ status }: { status: PurchaseRequestStatus }) {
+  const colors = getStatusColors(status);
+  const step = getApprovalStep(status);
+  return (
+    <div className="flex items-center gap-2">
+      <div className={`flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-xs font-medium ${colors.text} ${colors.bg} ${colors.border}`}>
+        <span className={`w-1.5 h-1.5 rounded-full ${colors.dot}`} />
+        {getStatusLabel(status)}
+      </div>
+      {step && <span className="text-xs text-muted-foreground">paso {step.step} de {step.total}</span>}
+    </div>
+  );
+}
+
+export default function ComprasPage() {
+  const router = useRouter();
+  const { user, isLoading: userLoading } = useUser();
+  const { firestore } = useFirebase();
+  const { toast } = useToast();
+
+  const userProfileRef = useMemoFirebase(
+    () => firestore && user ? doc(firestore, `users/${user.uid}`) : null,
+    [firestore, user]
+  );
+  const { data: userProfile, isLoading: profileLoading } = useDoc<UserProfile>(userProfileRef);
+
+  const [activeTab, setActiveTab] = useState<'list' | 'new'>('list');
+  const [editingPr, setEditingPr] = useState<PurchaseRequest | null>(null);
+  const [detailPr, setDetailPr] = useState<PurchaseRequest | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!userLoading && !user) router.replace('/login');
+  }, [user, userLoading, router]);
+
+  const companyId = userProfile?.companyId ?? '';
+  const role = userProfile?.role ?? 'user';
+  const isCreator = CREATOR_ROLES.includes(role);
+  const isApprover = APPROVER_ROLES.includes(role);
+  const isCeo = role === 'ceo';
+  const isShareholder = role === 'accionista';
+  const isFinance = role === 'finanzas';
+
+  const myPendingStatus: PurchaseRequestStatus | null =
+    role === 'coo' ? 'pendiente_coo' :
+    role === 'finanzas' ? 'pendiente_finanzas' :
+    role === 'ceo' ? 'pendiente_ceo' :
+    role === 'accionista' ? 'pendiente_accionistas' : null;
+
+  const allPrsQuery = useMemoFirebase(
+    () => firestore && companyId
+      ? query(collection(firestore, `companies/${companyId}/purchaseRequests`), orderBy('createdAt', 'desc'))
+      : null,
+    [firestore, companyId]
+  );
+  const { data: allPrsRaw, isLoading: prsLoading } = useCollection<PurchaseRequest>(allPrsQuery);
+  const allPrs = allPrsRaw ?? [];
+
+  const myPrs = useMemo(() => allPrs.filter(pr => pr.createdBy === user?.uid), [allPrs, user]);
+
+  const now = useMemo(() => toZonedTime(new Date(), APP_TIMEZONE), []);
+  const monthStartISO = useMemo(() => startOfMonth(now).toISOString(), [now]);
+  const approvedThisMonth = useMemo(
+    () => allPrs.filter(pr => pr.status === 'aprobado' && pr.approvedAt && pr.approvedAt >= monthStartISO),
+    [allPrs, monthStartISO]
+  );
+  const committedPrs = useMemo(
+    () => allPrs.filter(pr => ['pendiente_coo', 'pendiente_finanzas', 'pendiente_ceo', 'pendiente_accionistas'].includes(pr.status)),
+    [allPrs]
+  );
+  const approvedThisMonthAmount = useMemo(() => approvedThisMonth.reduce((s, pr) => s + pr.totalAmount, 0), [approvedThisMonth]);
+  const committedAmount = useMemo(() => committedPrs.reduce((s, pr) => s + pr.totalAmount, 0), [committedPrs]);
+
+  const isLoading = userLoading || profileLoading || prsLoading;
+
+  const handleCreateOrSubmit = async (data: Record<string, unknown>, status: PurchaseRequestStatus) => {
+    if (!firestore || !user || !companyId || !userProfile) return;
+    setSubmitting(true);
+    const nowISO = new Date().toISOString();
+    const pr: Omit<PurchaseRequest, 'id'> = {
+      ...(data as Omit<PurchaseRequest, 'id' | 'status' | 'shareholderApprovals' | 'comments' | 'createdBy' | 'createdByName' | 'companyId' | 'createdAt' | 'updatedAt' | 'lastStatusChangedAt' | 'remindersSent'>),
+      status,
+      shareholderApprovals: {},
+      comments: [],
+      createdBy: user.uid,
+      createdByName: userProfile.name,
+      companyId,
+      createdAt: nowISO,
+      updatedAt: nowISO,
+      lastStatusChangedAt: nowISO,
+      remindersSent: { day1: false, day2: false, day5: false },
+    };
+    try {
+      await addDoc(collection(firestore, `companies/${companyId}/purchaseRequests`), pr);
+      toast({ title: status === 'borrador' ? 'Borrador guardado' : 'Solicitud enviada', description: data.title as string });
+      setActiveTab('list');
+    } catch {
+      toast({ title: 'Error al guardar', variant: 'destructive' });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleUpdateAndResubmit = async (prId: string, data: Record<string, unknown>, newStatus: PurchaseRequestStatus) => {
+    if (!firestore || !companyId) return;
+    setSubmitting(true);
+    const nowISO = new Date().toISOString();
+    try {
+      await updateDoc(doc(firestore, `companies/${companyId}/purchaseRequests/${prId}`), {
+        ...data,
+        status: newStatus,
+        rejectedBy: null,
+        rejectedByName: null,
+        rejectedAt: null,
+        rejectedStep: null,
+        rejectionReason: null,
+        updatedAt: nowISO,
+        lastStatusChangedAt: nowISO,
+        remindersSent: { day1: false, day2: false, day5: false },
+      });
+      toast({ title: 'Solicitud reenviada', description: data.title as string });
+      setEditingPr(null);
+      setActiveTab('list');
+    } catch {
+      toast({ title: 'Error al reenviar', variant: 'destructive' });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleApprove = async (prId: string) => {
+    if (!firestore || !companyId || !userProfile) return;
+    const pr = allPrs.find(p => p.id === prId);
+    if (!pr) return;
+    const nowISO = new Date().toISOString();
+
+    if (pr.status === 'pendiente_accionistas') {
+      const updatedApprovals = {
+        ...pr.shareholderApprovals,
+        [user!.uid]: { name: userProfile.name, approved: true, approvedAt: nowISO },
+      };
+      const allApproved = Object.values(updatedApprovals).every(v => v.approved);
+      await updateDoc(doc(firestore, `companies/${companyId}/purchaseRequests/${prId}`), {
+        [`shareholderApprovals.${user!.uid}`]: { name: userProfile.name, approved: true, approvedAt: nowISO },
+        ...(allApproved ? {
+          status: 'aprobado',
+          approvedAt: nowISO,
+          updatedAt: nowISO,
+          lastStatusChangedAt: nowISO,
+          remindersSent: { day1: false, day2: false, day5: false },
+        } : { updatedAt: nowISO }),
+      });
+      toast({ title: allApproved ? '🎉 Solicitud completamente aprobada' : 'Voto registrado' });
+      return;
+    }
+
+    const nextStatus = getNextStatus(pr.status);
+    if (!nextStatus) return;
+    await updateDoc(doc(firestore, `companies/${companyId}/purchaseRequests/${prId}`), {
+      status: nextStatus,
+      updatedAt: nowISO,
+      lastStatusChangedAt: nowISO,
+      remindersSent: { day1: false, day2: false, day5: false },
+    });
+    toast({ title: 'Solicitud aprobada', description: pr.title });
+  };
+
+  const handleReject = async (prId: string, reason: string) => {
+    if (!firestore || !companyId || !userProfile) return;
+    const pr = allPrs.find(p => p.id === prId);
+    if (!pr) return;
+    const nowISO = new Date().toISOString();
+    await updateDoc(doc(firestore, `companies/${companyId}/purchaseRequests/${prId}`), {
+      status: 'rechazado',
+      rejectedBy: user!.uid,
+      rejectedByName: userProfile.name,
+      rejectedAt: nowISO,
+      rejectedStep: pr.status,
+      rejectionReason: reason,
+      updatedAt: nowISO,
+      lastStatusChangedAt: nowISO,
+      remindersSent: { day1: false, day2: false, day5: false },
+    });
+    toast({ title: 'Solicitud rechazada', description: pr.title });
+  };
+
+  const handleAddComment = async (prId: string, comment: PurchaseRequestComment) => {
+    if (!firestore || !companyId) return;
+    await updateDoc(doc(firestore, `companies/${companyId}/purchaseRequests/${prId}`), {
+      comments: arrayUnion(comment),
+      updatedAt: new Date().toISOString(),
+    });
+  };
+
+  if (isLoading) {
+    return (
+      <AppShell>
+        <div className="flex items-center justify-center h-64">
+          <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+        </div>
+      </AppShell>
+    );
+  }
+
+  const hasAccess = isCreator || isApprover || isCeo || isShareholder;
+  if (!hasAccess) {
+    return (
+      <AppShell>
+        <PageHeader title="Compras" />
+        <div className="text-center py-16 text-muted-foreground">No tienes acceso a este módulo.</div>
+      </AppShell>
+    );
+  }
+
+  if (isApprover || isCeo || isShareholder) {
+    return (
+      <AppShell>
+        <div className="p-4 md:p-6">
+          <PageHeader title="Compras" subtitle="Solicitudes de compra" />
+          {isShareholder ? (
+            <ShareholderView
+              prs={allPrs}
+              currentUserUid={user!.uid}
+              currentUserName={userProfile!.name}
+              onApprove={handleApprove}
+              onReject={handleReject}
+              onAddComment={handleAddComment}
+            />
+          ) : (
+            <ApproverView
+              prs={allPrs}
+              pendingStatus={myPendingStatus!}
+              approvedThisMonthCount={approvedThisMonth.length}
+              totalCommittedAmount={committedAmount}
+              approvedThisMonthAmount={approvedThisMonthAmount}
+              showBudget={isFinance}
+              monthlyBudget={null}
+              currentUserUid={user!.uid}
+              currentUserName={userProfile!.name}
+              currentUserRole={role}
+              onApprove={handleApprove}
+              onReject={handleReject}
+              onAddComment={handleAddComment}
+            />
+          )}
+        </div>
+      </AppShell>
+    );
+  }
+
+  const editingRejected = editingPr?.status === 'rechazado';
+  const resubmitStatus: PurchaseRequestStatus | null = editingPr?.rejectedStep
+    ? (editingPr.rejectedStep as PurchaseRequestStatus)
+    : null;
+
+  return (
+    <AppShell>
+      <div className="p-4 md:p-6">
+        <PageHeader title="Compras" subtitle="Solicitudes de compra" />
+        <Tabs value={activeTab} onValueChange={v => { setActiveTab(v as 'list' | 'new'); setEditingPr(null); }}>
+          <div className="flex items-center justify-between mb-4">
+            <TabsList>
+              <TabsTrigger value="list">
+                <ClipboardList className="h-4 w-4 mr-1.5" />
+                Mis Solicitudes
+              </TabsTrigger>
+              <TabsTrigger value="new">
+                <Plus className="h-4 w-4 mr-1.5" />
+                Nueva Solicitud
+              </TabsTrigger>
+            </TabsList>
+          </div>
+
+          <TabsContent value="list">
+            {myPrs.filter(pr => pr.status !== 'cancelado').length === 0 ? (
+              <div className="text-center py-16 text-muted-foreground">
+                <FileCheck className="h-10 w-10 mx-auto mb-3 opacity-40" />
+                <p className="font-medium">Sin solicitudes aún</p>
+                <p className="text-sm mt-1">Crea tu primera solicitud de compra.</p>
+                <Button className="mt-4" onClick={() => setActiveTab('new')}>
+                  <Plus className="h-4 w-4 mr-1" /> Nueva solicitud
+                </Button>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {myPrs.filter(pr => pr.status !== 'cancelado').map(pr => (
+                  <Card
+                    key={pr.id}
+                    className="cursor-pointer hover:shadow-sm transition-shadow"
+                    onClick={() => setDetailPr(pr)}
+                  >
+                    <CardContent className="p-4 flex items-center justify-between gap-4">
+                      <div className="min-w-0">
+                        <p className="font-medium truncate">{pr.title}</p>
+                        <p className="text-sm text-muted-foreground mt-0.5">
+                          {formatMXN(pr.totalAmount)} · {CATEGORY_LABELS[pr.category] ?? pr.category} ·{' '}
+                          {formatDistanceToNow(new Date(pr.createdAt), { addSuffix: true, locale: es })}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <StatusBadge status={pr.status} />
+                        {pr.status === 'rechazado' && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={e => { e.stopPropagation(); setEditingPr(pr); setActiveTab('new'); }}
+                          >
+                            <PenLine className="h-3.5 w-3.5 mr-1" /> Editar y reenviar
+                          </Button>
+                        )}
+                        {pr.status === 'borrador' && (
+                          <Button
+                            size="sm"
+                            onClick={e => { e.stopPropagation(); setEditingPr(pr); setActiveTab('new'); }}
+                          >
+                            <PenLine className="h-3.5 w-3.5 mr-1" /> Editar
+                          </Button>
+                        )}
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            )}
+          </TabsContent>
+
+          <TabsContent value="new">
+            {editingPr && editingRejected && (
+              <div className="mb-4 p-3 bg-destructive/10 border border-destructive/20 rounded-lg text-sm">
+                <span className="font-semibold text-destructive">Rechazado por {editingPr.rejectedByName}:</span>{' '}
+                {editingPr.rejectionReason}
+              </div>
+            )}
+            <PurchaseRequestForm
+              initial={editingPr}
+              submitLabel={editingRejected ? 'Reenviar para aprobación' : 'Enviar para aprobación'}
+              submitting={submitting}
+              onSaveDraft={!editingPr ? (data) => handleCreateOrSubmit(data as Record<string, unknown>, 'borrador') : undefined}
+              onSubmit={async (data) => {
+                if (editingPr?.id) {
+                  await handleUpdateAndResubmit(editingPr.id, data as Record<string, unknown>, resubmitStatus ?? 'pendiente_coo');
+                } else {
+                  await handleCreateOrSubmit(data as Record<string, unknown>, 'pendiente_coo');
+                }
+              }}
+            />
+          </TabsContent>
+        </Tabs>
+      </div>
+
+      <PurchaseRequestDetailSheet
+        pr={detailPr}
+        open={!!detailPr}
+        onOpenChange={open => { if (!open) setDetailPr(null); }}
+        currentUserUid={user?.uid ?? ''}
+        currentUserName={userProfile?.name ?? ''}
+        currentUserRole={role}
+        onAddComment={handleAddComment}
+      />
+    </AppShell>
+  );
+}
