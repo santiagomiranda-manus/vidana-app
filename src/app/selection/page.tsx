@@ -6,7 +6,7 @@ import { useUser, useFirebase, useCollection, useMemoFirebase, useDoc } from '@/
 import { collection, collectionGroup, doc, query, where } from 'firebase/firestore';
 import {
   Settings, ClipboardList, AreaChart, Tablet,
-  ChefHat, ShoppingCart, Package, BookOpen, TrendingDown, Receipt,
+  ChefHat, ShoppingCart, Package, BookOpen, TrendingDown, Receipt, FileCheck,
 } from 'lucide-react';
 import { AppShell, PageHeader } from '@/components/layout';
 import { KpiCard } from '@/components/ui/kpi-card';
@@ -22,10 +22,13 @@ import { es } from 'date-fns/locale';
 
 const TZ = APP_TIMEZONE;
 
-type UserRole = 'admin' | 'operations' | 'user' | 'customer';
-const ROLE_LEVEL: Record<UserRole, number> = { admin: 3, operations: 2, user: 1, customer: 0 };
+type UserRole = 'admin' | 'operations' | 'user' | 'customer' | 'coo' | 'finanzas' | 'ceo' | 'accionista';
+const ROLE_LEVEL: Record<UserRole, number> = {
+  admin: 3, operations: 2, user: 1, customer: 0,
+  coo: 2, finanzas: 2, ceo: 3, accionista: 1,
+};
 
-const NAV_ITEMS: { href: string; label: string; icon: typeof ClipboardList; minRole?: UserRole }[] = [
+const NAV_ITEMS: { href: string; label: string; icon: typeof ClipboardList; minRole?: UserRole; allowedRoles?: UserRole[] }[] = [
   { href: '/main',          label: 'Registros',      icon: ClipboardList, minRole: 'operations' },
   { href: '/pos-inditex',   label: 'POS Inditex',    icon: ShoppingCart  },
   { href: '/kiosk',         label: 'Kiosk Televisa', icon: Tablet        },
@@ -36,6 +39,7 @@ const NAV_ITEMS: { href: string; label: string; icon: typeof ClipboardList; minR
   { href: '/admin',         label: 'Admin',          icon: AreaChart,     minRole: 'admin' },
   { href: '/costos',        label: 'Costos',         icon: TrendingDown,  minRole: 'admin' },
   { href: '/facturacion',   label: 'Facturación',    icon: Receipt,       minRole: 'admin' },
+  { href: '/compras', label: 'Compras', icon: FileCheck, allowedRoles: ['admin', 'operations', 'coo', 'finanzas', 'ceo', 'accionista'] },
 ];
 
 export default function SelectionPage() {
@@ -67,6 +71,7 @@ export default function SelectionPage() {
   const isAdmin = userProfile?.role === 'admin';
   const currentRole: UserRole = (userProfile?.role as UserRole) ?? 'user';
   const visibleNavItems = NAV_ITEMS.filter(item => {
+    if (item.allowedRoles) return item.allowedRoles.includes(currentRole);
     const required = ROLE_LEVEL[item.minRole ?? 'user'];
     return ROLE_LEVEL[currentRole] >= required;
   });
