@@ -727,7 +727,7 @@ export const onPurchaseRequestWrite = onDocumentWritten(
     // A shareholder just voted — notify remaining pending shareholders
     if (newStatus === 'pendiente_accionistas' && before?.status === 'pendiente_accionistas') {
       const allVotes: Record<string, any> = after.shareholderApprovals ?? {};
-      const pendingUids = Object.entries(allVotes).filter(([, v]) => !(v as any).approved && (v as any).approvedAt === null).map(([uid]) => uid);
+      const pendingUids = Object.entries(allVotes).filter(([, v]) => !(v as any).approved && (v as any).approvedAt == null).map(([uid]) => uid);
       if (pendingUids.length > 0) {
         const totalVoters = Object.keys(allVotes).length;
         const approvedCount = Object.values(allVotes).filter((v: any) => v.approved).length;
