@@ -73,22 +73,39 @@ export const CashCloseDialog: FC<CashCloseDialogProps> = ({ isOpen, onClose, con
       return;
     }
     const now = new Date().toLocaleString('es-MX');
-    win.document.write(`<html><head><title>Corte de Caja — ${company?.name ?? ''}</title>
-      <style>
-        body { font-family: monospace; width: 320px; margin: 0 auto; padding: 16px; font-size: 13px; }
-        h1 { font-size: 15px; text-align: center; margin: 0 0 4px; }
-        .sub { text-align: center; font-size: 11px; color: #666; margin-bottom: 12px; }
-        .divider { border-top: 1px dashed #000; margin: 8px 0; }
-        .row { display: flex; justify-content: space-between; margin: 3px 0; }
-        .bold { font-weight: bold; }
-        .total { font-size: 15px; font-weight: bold; }
-        .center { text-align: center; }
-        @media print { @page { size: 80mm; margin: 0; } }
-      </style></head><body>`);
-    win.document.write(el.innerHTML);
-    win.document.write(`<div class="sub" style="margin-top:12px">Impreso: ${now}</div>`);
-    win.document.write('</body></html>');
-    win.document.close();
+    const doc = win.document;
+    doc.open();
+    doc.write('<!DOCTYPE html><html><head></head><body></body></html>');
+    doc.close();
+
+    // Set title safely via DOM (no string interpolation of user data)
+    doc.title = `Corte de Caja — ${company?.name ?? ''}`;
+
+    // Inject styles safely
+    const style = doc.createElement('style');
+    style.textContent = `
+      body { font-family: monospace; width: 320px; margin: 0 auto; padding: 16px; font-size: 13px; }
+      h1 { font-size: 15px; text-align: center; margin: 0 0 4px; }
+      .sub { text-align: center; font-size: 11px; color: #666; margin-bottom: 12px; }
+      .divider { border-top: 1px dashed #000; margin: 8px 0; }
+      .row { display: flex; justify-content: space-between; margin: 3px 0; }
+      .bold { font-weight: bold; }
+      .total { font-size: 15px; font-weight: bold; }
+      .center { text-align: center; }
+      @media print { @page { size: 80mm; margin: 0; } }
+    `;
+    doc.head.appendChild(style);
+
+    // Clone report content instead of injecting raw innerHTML
+    doc.body.appendChild(el.cloneNode(true));
+
+    // Add print timestamp safely via DOM
+    const footer = doc.createElement('div');
+    footer.className = 'sub';
+    footer.style.marginTop = '12px';
+    footer.textContent = `Impreso: ${now}`;
+    doc.body.appendChild(footer);
+
     setTimeout(() => { win.print(); win.close(); }, 250);
   };
 

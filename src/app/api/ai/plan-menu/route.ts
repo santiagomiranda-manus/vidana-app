@@ -24,10 +24,37 @@ export async function POST(request: NextRequest) {
 
   // ── Flow invocation ───────────────────────────────────────────────────────
   try {
-    const body = await request.json();
+    // ── Payload size validation ───────────────────────────────────────────
+    const MAX_BODY_SIZE = 1_000_000; // 1 MB
+    const MAX_MENU_ITEMS = 100;
+
+    const rawBody = await request.text();
+    if (rawBody.length > MAX_BODY_SIZE) {
+      return NextResponse.json(
+        { error: 'Request body too large' },
+        { status: 413 },
+      );
+    }
+
+    let body: any;
+    try {
+      body = JSON.parse(rawBody);
+    } catch {
+      return NextResponse.json(
+        { error: 'Invalid JSON' },
+        { status: 400 },
+      );
+    }
 
     if (!body.menuItems || !Array.isArray(body.menuItems)) {
       return NextResponse.json({ error: 'menuItems is required' }, { status: 400 });
+    }
+
+    if (body.menuItems.length > MAX_MENU_ITEMS) {
+      return NextResponse.json(
+        { error: `menuItems exceeds maximum of ${MAX_MENU_ITEMS} items` },
+        { status: 400 },
+      );
     }
 
     const { planWeeklyMenuFlow } = await import('@/ai/flows/plan-weekly-menu');

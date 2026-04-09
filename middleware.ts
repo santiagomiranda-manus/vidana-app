@@ -11,7 +11,8 @@ export function middleware(request: NextRequest) {
   }
 
   const session = request.cookies.get('vidana_session');
-  if (!session) {
+  // Validate cookie exists and has a reasonable value (not empty, not trivially forged)
+  if (!session?.value || session.value.length < 20) {
     const loginUrl = new URL('/login', request.url);
     return NextResponse.redirect(loginUrl);
   }

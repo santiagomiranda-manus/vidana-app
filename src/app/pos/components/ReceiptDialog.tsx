@@ -36,19 +36,30 @@ export const ReceiptDialog: FC<ReceiptDialogProps> = ({ isOpen, onClose, consump
       });
       return;
     }
-    win.document.write(`<html><head><title>Recibo #${consumption?.orderNumber}</title>
-      <style>
-        body { font-family: monospace; width: 300px; margin: 0 auto; padding: 16px; font-size: 13px; }
-        .center { text-align: center; }
-        .row { display: flex; justify-content: space-between; margin: 3px 0; }
-        .bold { font-weight: bold; }
-        .divider { border-top: 1px dashed #000; margin: 8px 0; }
-        .total { font-size: 16px; font-weight: bold; }
-        @media print { @page { size: 80mm; margin: 0; } }
-      </style></head><body>`);
-    win.document.write(el.innerHTML);
-    win.document.write('</body></html>');
-    win.document.close();
+    const doc = win.document;
+    doc.open();
+    doc.write('<!DOCTYPE html><html><head></head><body></body></html>');
+    doc.close();
+
+    // Set title safely via DOM (no string interpolation of user data)
+    doc.title = `Recibo #${consumption?.orderNumber ?? ''}`;
+
+    // Inject styles safely
+    const style = doc.createElement('style');
+    style.textContent = `
+      body { font-family: monospace; width: 300px; margin: 0 auto; padding: 16px; font-size: 13px; }
+      .center { text-align: center; }
+      .row { display: flex; justify-content: space-between; margin: 3px 0; }
+      .bold { font-weight: bold; }
+      .divider { border-top: 1px dashed #000; margin: 8px 0; }
+      .total { font-size: 16px; font-weight: bold; }
+      @media print { @page { size: 80mm; margin: 0; } }
+    `;
+    doc.head.appendChild(style);
+
+    // Clone receipt content instead of injecting raw innerHTML
+    doc.body.appendChild(el.cloneNode(true));
+
     setTimeout(() => { win.print(); win.close(); }, 250);
   };
 

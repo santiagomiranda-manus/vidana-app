@@ -40,11 +40,17 @@ export const sendInvoiceEmail = onCall(
 
     const db = getFirestore();
     const userDoc = await db.collection('users').doc(request.auth.uid).get();
-    if (userDoc.data()?.role !== 'admin') {
+    const userData = userDoc.data();
+    if (userData?.role !== 'admin' && userData?.role !== 'superadmin') {
       throw new HttpsError('permission-denied', 'Solo los administradores pueden enviar facturas.');
     }
 
     const data = request.data as SendInvoiceEmailData;
+
+    // Cross-company check: admin must belong to the requested company, unless super-admin
+    if (userData?.role !== 'superadmin' && userData?.companyId !== data.companyId) {
+      throw new HttpsError('permission-denied', 'No tienes permiso para enviar facturas de esta empresa.');
+    }
     const { companyId, companyName, billingEmail, month, totalMeals, totalAmount, pdfBase64 } = data;
 
     if (!billingEmail || !pdfBase64) {
@@ -232,6 +238,24 @@ export const sendContactForm = onCall(
       throw new HttpsError('invalid-argument', 'Nombre, email y mensaje son requeridos.');
     }
 
+    // Rate limit: 3 requests per hour, keyed by email
+    const rateLimitKey = email.trim().toLowerCase();
+    const db = getFirestore();
+    const rateLimitRef = db.collection('contactFormRequests').doc(rateLimitKey);
+    const rateLimitDoc = await rateLimitRef.get();
+
+    if (rateLimitDoc.exists) {
+      const data = rateLimitDoc.data();
+      const lastRequest = data?.timestamp?.toDate();
+      const count = data?.count ?? 0;
+      if (lastRequest && Date.now() - lastRequest.getTime() < 3600_000 && count >= 3) {
+        throw new HttpsError(
+          'resource-exhausted',
+          'Demasiadas solicitudes. Intenta de nuevo más tarde.'
+        );
+      }
+    }
+
     // Basic email format validation + prevent header injection
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(email.trim()) || /[\r\n]/.test(email)) {
@@ -264,6 +288,15 @@ export const sendContactForm = onCall(
       throw new HttpsError('internal', 'Error al enviar el mensaje. Intenta de nuevo.');
     }
 
+    // Update rate limit counter
+    const rateLimitData = rateLimitDoc.exists ? rateLimitDoc.data() : null;
+    const lastReq = rateLimitData?.timestamp?.toDate();
+    const withinWindow = lastReq && Date.now() - lastReq.getTime() < 3600_000;
+    await rateLimitRef.set({
+      timestamp: FieldValue.serverTimestamp(),
+      count: withinWindow ? (rateLimitData?.count ?? 0) + 1 : 1,
+    });
+
     return { success: true };
   }
 );
@@ -281,7 +314,7 @@ export const sendPasswordReset = onCall(
     }
 
     const normalizedEmail = email.trim().toLowerCase();
-    console.log('[sendPasswordReset] Email:', normalizedEmail);
+    console.log('[sendPasswordReset] Processing request');
 
     // Rate limit: 1 request per 60 seconds per email
     const db = getFirestore();

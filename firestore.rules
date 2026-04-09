@@ -103,7 +103,7 @@ service cloud.firestore {
      * @description Rules for the application configuration document.
      */
     match /configuration/app {
-      allow get: if true;
+      allow get: if request.auth != null;
       allow list, create, update, delete: if isUserAdmin(request.auth.uid);
     }
 
