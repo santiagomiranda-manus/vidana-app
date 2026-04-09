@@ -13,7 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, ChevronDown, Leaf, Recycle, Monitor, BarChart3, Mail, Instagram, Send } from 'lucide-react';
+import { Loader2, ChevronDown, Leaf, Recycle, Monitor, BarChart3, Mail, Instagram, Send, UtensilsCrossed, Users, Building2 } from 'lucide-react';
 
 // ---------------------------------------------------------------------------
 // Landing page — public marketing site for Vidana
@@ -388,16 +388,18 @@ export default function LandingPage() {
       {/* ---------------------------------------------------------------- */}
       <section
         ref={statsRef}
-        className="bg-white py-20"
+        className="bg-background py-24"
       >
-        <div className="mx-auto max-w-5xl px-6">
-          <div className="grid gap-10 sm:grid-cols-3 sm:divide-x sm:divide-border">
+        <div className="mx-auto max-w-6xl px-6">
+          <div className="grid gap-6 sm:grid-cols-3">
             {statsData.map((stat, i) => {
               const counter = [stat1, stat2, stat3][i];
               return (
-                <div key={stat.label} className="flex flex-col items-center text-center">
-                  <div className="mx-auto mb-4 h-[3px] w-8 rounded-full bg-primary" />
-                  <span className="font-mono text-5xl font-bold text-primary sm:text-6xl">
+                <div key={stat.label} className="flex flex-col items-center text-center rounded-xl bg-card border border-border/50 shadow-card p-8">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-primary/10 mb-4">
+                    <stat.icon className="h-6 w-6 text-primary" />
+                  </div>
+                  <span className="text-5xl font-bold text-primary sm:text-6xl">
                     {formatNumber(counter.value)}+
                   </span>
                   <span className="mt-3 text-sm font-medium text-muted-foreground">
@@ -414,11 +416,11 @@ export default function LandingPage() {
       {/* Services                                                          */}
       {/* ---------------------------------------------------------------- */}
       <section id="servicios" className="bg-secondary py-24">
-        <div className="mx-auto max-w-7xl px-6">
+        <div className="mx-auto max-w-6xl px-6">
           <h2 data-animate className="text-center text-3xl font-bold tracking-tight sm:text-4xl">
             Nuestras Soluciones
           </h2>
-          <div className="mt-14 grid gap-8 sm:grid-cols-2">
+          <div className="mt-14 grid gap-6 sm:grid-cols-2">
             {services.map((s, i) => (
               <ServiceCard key={s.title} service={s} index={i} />
             ))}
@@ -426,14 +428,14 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* Wave: secondary → white (pillars) */}
-      <WaveSeparator fromColor="hsl(220, 14%, 96%)" toColor="#ffffff" />
+      {/* Wave: secondary → background (pillars) */}
+      <WaveSeparator fromColor="hsl(220, 14%, 96%)" toColor="hsl(220, 20%, 97%)" />
 
       {/* ---------------------------------------------------------------- */}
       {/* Pillars                                                           */}
       {/* ---------------------------------------------------------------- */}
-      <section className="bg-white py-24">
-        <div className="mx-auto max-w-7xl px-6">
+      <section className="bg-background py-24">
+        <div className="mx-auto max-w-6xl px-6">
           <h2 data-animate className="text-center text-3xl font-bold tracking-tight sm:text-4xl">
             &iquest;Por qu&eacute; Vidana?
           </h2>
@@ -442,7 +444,7 @@ export default function LandingPage() {
               <div
                 key={p.title}
                 data-animate
-                className="group flex items-start gap-4 rounded-xl border-l-4 border-primary bg-white p-6 shadow-card transition-all duration-200 hover:shadow-card-hover hover:-translate-y-1"
+                className="group flex items-start gap-4 rounded-xl bg-card border border-border/50 p-6 shadow-card transition-all duration-200 hover:shadow-card-hover hover:border-primary/30 hover:-translate-y-1"
                 style={{ transitionDelay: `${i * 100}ms` }}
               >
                 <div className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-lg bg-primary/10 transition-colors group-hover:bg-primary">
@@ -458,8 +460,8 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* Wave: white → Vidana gradient (testimonials + CTA + footer) */}
-      <WaveSeparator fromColor="#ffffff" toColor="hsl(224, 76%, 48%)" />
+      {/* Wave: background → Vidana gradient (testimonials + CTA + footer) */}
+      <WaveSeparator fromColor="hsl(220, 20%, 97%)" toColor="hsl(224, 76%, 48%)" />
 
       {/* ---------------------------------------------------------------- */}
       {/* Testimonials + CTA + Footer — one continuous Vidana gradient      */}
@@ -472,7 +474,7 @@ export default function LandingPage() {
       >
         {/* Testimonials */}
         <section className="py-24">
-          <div className="mx-auto max-w-7xl px-6">
+          <div className="mx-auto max-w-6xl px-6">
             <h2 data-animate className="text-center text-3xl font-bold tracking-tight sm:text-4xl">
               Lo que dicen nuestros clientes
             </h2>
@@ -481,7 +483,7 @@ export default function LandingPage() {
                 {carouselTestimonials.map((t, i) => (
                   <div
                     key={`${t.name}-${i}`}
-                    className="relative min-w-[400px] max-w-[400px] flex-shrink-0 rounded-xl border border-white/10 bg-white/10 p-8 backdrop-blur-md transition-all hover:bg-white/15"
+                    className="relative min-w-[400px] max-w-[400px] flex-shrink-0 rounded-xl border border-white/10 bg-white/10 p-10 backdrop-blur-md transition-all hover:bg-white/15 hover:ring-1 hover:ring-white/20"
                   >
                     {/* Star rating */}
                     <div className="mb-4 flex gap-1">
@@ -574,7 +576,7 @@ function ServiceCard({ service, index }: { service: typeof services[number]; ind
         data-animate
         onMouseMove={tilt.handleMouseMove}
         onMouseLeave={tilt.handleMouseLeave}
-        className="group overflow-hidden rounded-xl bg-white shadow-card transition-all duration-300 hover:shadow-card-hover border border-white/50"
+        className="group overflow-hidden rounded-xl bg-card shadow-card transition-all duration-300 hover:shadow-card-hover border border-border/50 hover:border-primary/30"
         style={{
           transformStyle: 'preserve-3d',
           transitionDelay: `${index * 150}ms`,
@@ -602,9 +604,9 @@ function ServiceCard({ service, index }: { service: typeof services[number]; ind
 // ---------------------------------------------------------------------------
 
 const statsData = [
-  { target: 2000000, label: 'Comidas servidas' },
-  { target: 10000, label: 'Personas que han probado nuestra comida' },
-  { target: 20, label: 'Empresas colaboradoras' },
+  { target: 2000000, label: 'Comidas servidas', icon: UtensilsCrossed },
+  { target: 10000, label: 'Personas que han probado nuestra comida', icon: Users },
+  { target: 20, label: 'Empresas colaboradoras', icon: Building2 },
 ];
 
 const services = [
