@@ -642,13 +642,19 @@ function buildProcurementEmailHtml(opts: {
 }
 
 async function getUserEmailsByRole(db: ReturnType<typeof getFirestore>, companyId: string, role: string): Promise<{ email: string; name: string }[]> {
-  const snap = await db.collection('users')
-    .where('companyId', '==', companyId)
-    .where('role', '==', role)
-    .get();
-  return snap.docs
-    .map(d => ({ email: d.data().email as string, name: d.data().name as string }))
-    .filter(u => !!u.email);
+  // Check both `role` and `approvalRole` fields — admins may have approvalRole set separately
+  const [byRole, byApprovalRole] = await Promise.all([
+    db.collection('users').where('companyId', '==', companyId).where('role', '==', role).get(),
+    db.collection('users').where('companyId', '==', companyId).where('approvalRole', '==', role).get(),
+  ]);
+  const seen = new Set<string>();
+  const results: { email: string; name: string }[] = [];
+  for (const d of [...byRole.docs, ...byApprovalRole.docs]) {
+    if (seen.has(d.id) || !d.data().email) continue;
+    seen.add(d.id);
+    results.push({ email: d.data().email as string, name: d.data().name as string });
+  }
+  return results;
 }
 
 async function sendBulkEmail(resend: InstanceType<typeof Resend>, recipients: { email: string; name: string }[], subject: string, html: string): Promise<void> {
@@ -726,18 +732,23 @@ export const onPurchaseRequestWrite = onDocumentWritten(
     }
 
     if (newStatus === 'pendiente_accionistas') {
-      // Query shareholders by role to both seed the approvals map and send emails
-      const shareholdersSnap = await db.collection('users')
-        .where('companyId', '==', companyId)
-        .where('role', '==', 'accionista')
-        .get();
+      // Query shareholders by both role and approvalRole fields
+      const [byRole, byApprovalRole] = await Promise.all([
+        db.collection('users').where('companyId', '==', companyId).where('role', '==', 'accionista').get(),
+        db.collection('users').where('companyId', '==', companyId).where('approvalRole', '==', 'accionista').get(),
+      ]);
+      const seen = new Set<string>();
+      const shareholderDocs: FirebaseFirestore.QueryDocumentSnapshot[] = [];
+      for (const d of [...byRole.docs, ...byApprovalRole.docs]) {
+        if (!seen.has(d.id)) { seen.add(d.id); shareholderDocs.push(d); }
+      }
 
-      if (shareholdersSnap.docs.length > 0) {
+      if (shareholderDocs.length > 0) {
         // Seed shareholderApprovals with all shareholders set to pending
         const approvalSeeds: Record<string, { name: string; approved: boolean; approvedAt: null }> = {};
         const emailRecipients: { email: string; name: string }[] = [];
 
-        for (const d of shareholdersSnap.docs) {
+        for (const d of shareholderDocs) {
           const data = d.data();
           approvalSeeds[d.id] = { name: data.name as string, approved: false, approvedAt: null };
           if (data.email) emailRecipients.push({ email: data.email as string, name: data.name as string });

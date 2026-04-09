@@ -50,14 +50,21 @@ export const ComprasRolesTab: FC = () => {
     [firestore, selectedCompanyId]);
     const { data: allUsers, isLoading: usersLoading } = useCollection<UserProfile>(allUsersQuery);
 
+    // Get the effective approval role — approvalRole field takes priority, fallback to role if it's an approval role
+    const getEffectiveApprovalRole = (u: UserProfile): ApprovalRole | null => {
+        if (u.approvalRole) return u.approvalRole;
+        if (u.role === 'coo' || u.role === 'finanzas' || u.role === 'ceo' || u.role === 'accionista') return u.role;
+        return null;
+    };
+
     // Users currently assigned to each approval role FOR the selected company
     const assignedByRole = useMemo(() => {
         const map: Record<ApprovalRole, UserProfile[]> = { coo: [], finanzas: [], ceo: [], accionista: [] };
         if (!allUsers) return map;
         for (const u of allUsers) {
-            if (u.companyId === selectedCompanyId &&
-                (u.role === 'coo' || u.role === 'finanzas' || u.role === 'ceo' || u.role === 'accionista')) {
-                map[u.role].push(u);
+            if (u.companyId === selectedCompanyId) {
+                const effectiveRole = getEffectiveApprovalRole(u);
+                if (effectiveRole) map[effectiveRole].push(u);
             }
         }
         return map;
@@ -78,7 +85,14 @@ export const ComprasRolesTab: FC = () => {
         if (!targetUser) return;
         setUpdating(userUid);
         try {
-            await updateDoc(doc(firestore, 'users', userUid), { role, companyId: selectedCompanyId });
+            const isBaseRole = targetUser.role === 'admin' || targetUser.role === 'operations' || targetUser.role === 'user' || targetUser.role === 'customer';
+            if (isBaseRole) {
+                // Keep their base role, set approvalRole separately
+                await updateDoc(doc(firestore, 'users', userUid), { approvalRole: role, companyId: selectedCompanyId });
+            } else {
+                // User already has an approval role as their main role — update both
+                await updateDoc(doc(firestore, 'users', userUid), { role, approvalRole: role, companyId: selectedCompanyId });
+            }
             toast({ title: 'Rol asignado', description: `${targetUser.name} asignado como ${STEP_CONFIG.find(s => s.role === role)?.label}.` });
         } catch (error: unknown) {
             toast({ variant: 'destructive', title: 'Error', description: error instanceof Error ? error.message : 'Error desconocido' });
@@ -93,7 +107,12 @@ export const ComprasRolesTab: FC = () => {
         if (!targetUser) return;
         setUpdating(userUid);
         try {
-            await updateDoc(doc(firestore, 'users', userUid), { role: 'user' });
+            const isApprovalMainRole = targetUser.role === 'coo' || targetUser.role === 'finanzas' || targetUser.role === 'ceo' || targetUser.role === 'accionista';
+            if (isApprovalMainRole) {
+                await updateDoc(doc(firestore, 'users', userUid), { approvalRole: null, role: 'user' });
+            } else {
+                await updateDoc(doc(firestore, 'users', userUid), { approvalRole: null });
+            }
             toast({ title: 'Rol removido', description: `${targetUser.name} ya no tiene rol de aprobación.` });
         } catch (error: unknown) {
             toast({ variant: 'destructive', title: 'Error', description: error instanceof Error ? error.message : 'Error desconocido' });

@@ -37,8 +37,11 @@ service cloud.firestore {
     }
 
     function isProcurementRole(userId) {
-      let role = getUserData(userId).role;
-      return role == 'coo' || role == 'finanzas' || role == 'ceo' || role == 'accionista';
+      let data = getUserData(userId);
+      let role = data.role;
+      let approvalRole = data.approvalRole;
+      return role == 'coo' || role == 'finanzas' || role == 'ceo' || role == 'accionista'
+          || approvalRole == 'coo' || approvalRole == 'finanzas' || approvalRole == 'ceo' || approvalRole == 'accionista';
     }
 
     /**

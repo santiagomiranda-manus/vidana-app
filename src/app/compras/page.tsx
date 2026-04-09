@@ -70,6 +70,10 @@ export default function ComprasPage() {
   }, [user, userLoading, router]);
 
   const role = userProfile?.role ?? 'user';
+  const approvalRole = userProfile?.approvalRole ?? null;
+  const effectiveApprovalRole = approvalRole ?? (
+    ['coo', 'finanzas', 'ceo', 'accionista'].includes(role) ? role : null
+  );
   const isAdmin = role === 'admin';
 
   // Load all companies for admin selector
@@ -101,16 +105,16 @@ export default function ComprasPage() {
   const companyId = isAdmin ? (selectedCompanyId ?? '') : (userProfile?.companyId ?? '');
   const selectedCompany = isAdmin ? allCompanies?.find(c => c.id === companyId) : null;
   const isCreator = CREATOR_ROLES.includes(role);
-  const isApprover = APPROVER_ROLES.includes(role);
-  const isCeo = role === 'ceo';
-  const isShareholder = role === 'accionista';
-  const isFinance = role === 'finanzas';
+  const isApprover = effectiveApprovalRole ? APPROVER_ROLES.includes(effectiveApprovalRole) : false;
+  const isCeo = effectiveApprovalRole === 'ceo';
+  const isShareholder = effectiveApprovalRole === 'accionista';
+  const isFinance = effectiveApprovalRole === 'finanzas';
 
   const myPendingStatus: PurchaseRequestStatus | null =
-    role === 'coo' ? 'pendiente_coo' :
-    role === 'finanzas' ? 'pendiente_finanzas' :
-    role === 'ceo' ? 'pendiente_ceo' :
-    role === 'accionista' ? 'pendiente_accionistas' : null;
+    effectiveApprovalRole === 'coo' ? 'pendiente_coo' :
+    effectiveApprovalRole === 'finanzas' ? 'pendiente_finanzas' :
+    effectiveApprovalRole === 'ceo' ? 'pendiente_ceo' :
+    effectiveApprovalRole === 'accionista' ? 'pendiente_accionistas' : null;
 
   // Load users from the same company (for assignee selectors)
   const companyUsersQuery = useMemoFirebase(
@@ -318,7 +322,7 @@ export default function ComprasPage() {
     </DropdownMenu>
   ) : null;
 
-  if (isApprover || isCeo || isShareholder) {
+  if ((isApprover || isCeo || isShareholder) && !isCreator) {
     return (
       <AppShell>
         <div className="p-4 md:p-6">

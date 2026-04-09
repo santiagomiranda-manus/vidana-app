@@ -114,6 +114,7 @@ export interface UserProfile {
     name: string;
     email: string;
     role: 'admin' | 'operations' | 'user' | 'customer' | 'coo' | 'finanzas' | 'ceo' | 'accionista';
+    approvalRole?: 'coo' | 'finanzas' | 'ceo' | 'accionista';
     companyId?: string;
     photoURL?: string;
     phone?: string;
