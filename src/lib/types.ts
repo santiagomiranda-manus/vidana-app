@@ -264,6 +264,11 @@ export interface ShareholderVote {
   approvedAt: string | null;  // ISO-8601 or null if pending
 }
 
+export interface PurchaseRequestAssignee {
+  uid: string;
+  name: string;
+}
+
 export interface PurchaseRequest {
   id?: string;
   // Content
@@ -274,6 +279,13 @@ export interface PurchaseRequest {
   totalAmount: number;         // MXN — sum of all item totalCost values
   supplierId?: string;
   supplierName?: string;       // denormalized
+  // Step assignees — who is responsible for each approval step
+  assignees?: {
+    coo?: PurchaseRequestAssignee;
+    finanzas?: PurchaseRequestAssignee;
+    ceo?: PurchaseRequestAssignee;
+    accionistas?: PurchaseRequestAssignee[];
+  };
   // Workflow
   status: PurchaseRequestStatus;
   rejectedBy?: string;         // uid

@@ -156,6 +156,13 @@ export function PurchaseRequestDetailSheet({
             <div className="space-y-2">
               {APPROVAL_STEPS.map(({ key, label }) => {
                 const state = stepState(pr, key);
+                const assigneeMap: Record<string, string | string[] | undefined> = {
+                  pendiente_coo: pr.assignees?.coo?.name,
+                  pendiente_finanzas: pr.assignees?.finanzas?.name,
+                  pendiente_ceo: pr.assignees?.ceo?.name,
+                  pendiente_accionistas: pr.assignees?.accionistas?.map(a => a.name).join(', '),
+                };
+                const assigneeName = assigneeMap[key];
                 return (
                   <div key={key} className="flex items-center gap-3">
                     <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
@@ -166,9 +173,14 @@ export function PurchaseRequestDetailSheet({
                     }`}>
                       {state === 'done' ? '✓' : state === 'rejected' ? '✕' : ''}
                     </div>
-                    <span className={`text-sm ${state === 'current' ? 'font-semibold' : state === 'pending' ? 'text-muted-foreground' : ''}`}>
-                      {label}
-                    </span>
+                    <div className="flex flex-col">
+                      <span className={`text-sm ${state === 'current' ? 'font-semibold' : state === 'pending' ? 'text-muted-foreground' : ''}`}>
+                        {label}
+                      </span>
+                      {assigneeName && (
+                        <span className="text-xs text-muted-foreground">{assigneeName}</span>
+                      )}
+                    </div>
                   </div>
                 );
               })}

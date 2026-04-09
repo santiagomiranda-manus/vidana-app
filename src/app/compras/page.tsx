@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { useFirebase, useCollection, useMemoFirebase, useUser, useDoc } from '@/firebase';
 import {
-  collection, query, orderBy, doc,
+  collection, query, orderBy, doc, where,
   addDoc, updateDoc, arrayUnion,
 } from 'firebase/firestore';
 import { startOfMonth } from 'date-fns';
@@ -13,13 +13,14 @@ import { AppShell, PageHeader } from '@/components/layout';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Loader2, Plus, FileCheck, ClipboardList, PenLine } from 'lucide-react';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Loader2, Plus, FileCheck, ClipboardList, PenLine, Building, ChevronDown } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useToast } from '@/hooks/use-toast';
 import { APP_TIMEZONE } from '@/lib/constants';
 import type {
-  UserProfile, PurchaseRequest, PurchaseRequestComment, PurchaseRequestStatus,
+  Company, UserProfile, PurchaseRequest, PurchaseRequestComment, PurchaseRequestStatus,
 } from '@/lib/types';
 import {
   getStatusLabel, getStatusColors, getApprovalStep, formatMXN, getNextStatus, CATEGORY_LABELS,
@@ -62,13 +63,43 @@ export default function ComprasPage() {
   const [editingPr, setEditingPr] = useState<PurchaseRequest | null>(null);
   const [detailPr, setDetailPr] = useState<PurchaseRequest | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [selectedCompanyId, setSelectedCompanyId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!userLoading && !user) router.replace('/login');
   }, [user, userLoading, router]);
 
-  const companyId = userProfile?.companyId ?? '';
   const role = userProfile?.role ?? 'user';
+  const isAdmin = role === 'admin';
+
+  // Load all companies for admin selector
+  const allCompaniesQuery = useMemoFirebase(
+    () => firestore && isAdmin ? query(collection(firestore, 'companies'), orderBy('name')) : null,
+    [firestore, isAdmin]
+  );
+  const { data: allCompanies, isLoading: companiesLoading } = useCollection<Company>(allCompaniesQuery);
+
+  // Auto-select first company for admins
+  useEffect(() => {
+    if (isAdmin && !selectedCompanyId && allCompanies && allCompanies.length > 0) {
+      const stored = localStorage.getItem('compras_selectedCompanyId');
+      if (stored && allCompanies.some(c => c.id === stored)) {
+        setSelectedCompanyId(stored);
+      } else {
+        setSelectedCompanyId(allCompanies[0].id);
+      }
+    }
+  }, [isAdmin, selectedCompanyId, allCompanies]);
+
+  useEffect(() => {
+    if (isAdmin && selectedCompanyId) {
+      localStorage.setItem('compras_selectedCompanyId', selectedCompanyId);
+    }
+  }, [isAdmin, selectedCompanyId]);
+
+  // For admins: use selected company. For others: use their companyId.
+  const companyId = isAdmin ? (selectedCompanyId ?? '') : (userProfile?.companyId ?? '');
+  const selectedCompany = isAdmin ? allCompanies?.find(c => c.id === companyId) : null;
   const isCreator = CREATOR_ROLES.includes(role);
   const isApprover = APPROVER_ROLES.includes(role);
   const isCeo = role === 'ceo';
@@ -80,6 +111,16 @@ export default function ComprasPage() {
     role === 'finanzas' ? 'pendiente_finanzas' :
     role === 'ceo' ? 'pendiente_ceo' :
     role === 'accionista' ? 'pendiente_accionistas' : null;
+
+  // Load users from the same company (for assignee selectors)
+  const companyUsersQuery = useMemoFirebase(
+    () => firestore && companyId
+      ? query(collection(firestore, 'users'), where('companyId', '==', companyId), orderBy('name'))
+      : null,
+    [firestore, companyId]
+  );
+  const { data: companyUsersRaw } = useCollection<UserProfile>(companyUsersQuery);
+  const companyUsers = companyUsersRaw ?? [];
 
   const allPrsQuery = useMemoFirebase(
     () => firestore && companyId
@@ -105,7 +146,7 @@ export default function ComprasPage() {
   const approvedThisMonthAmount = useMemo(() => approvedThisMonth.reduce((s, pr) => s + pr.totalAmount, 0), [approvedThisMonth]);
   const committedAmount = useMemo(() => committedPrs.reduce((s, pr) => s + pr.totalAmount, 0), [committedPrs]);
 
-  const isLoading = userLoading || profileLoading || prsLoading;
+  const isLoading = userLoading || profileLoading || prsLoading || (isAdmin && companiesLoading);
 
   const handleCreateOrSubmit = async (data: Record<string, unknown>, status: PurchaseRequestStatus) => {
     if (!firestore || !user || !companyId || !userProfile) return;
@@ -254,11 +295,35 @@ export default function ComprasPage() {
     );
   }
 
+  const CompanySelector = isAdmin && allCompanies && allCompanies.length > 0 ? (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" size="sm" className="gap-2">
+          <Building className="h-4 w-4" />
+          {selectedCompany?.name ?? 'Seleccionar empresa'}
+          <ChevronDown className="h-3.5 w-3.5 opacity-50" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        {allCompanies.map(c => (
+          <DropdownMenuItem
+            key={c.id}
+            onClick={() => setSelectedCompanyId(c.id)}
+            className={c.id === companyId ? 'font-semibold bg-muted' : ''}
+          >
+            {c.name}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  ) : null;
+
   if (isApprover || isCeo || isShareholder) {
     return (
       <AppShell>
         <div className="p-4 md:p-6">
           <PageHeader title="Compras" subtitle="Solicitudes de compra" />
+          {CompanySelector && <div className="mb-4">{CompanySelector}</div>}
           {isShareholder ? (
             <ShareholderView
               prs={allPrs}
@@ -299,6 +364,7 @@ export default function ComprasPage() {
     <AppShell>
       <div className="p-4 md:p-6">
         <PageHeader title="Compras" subtitle="Solicitudes de compra" />
+        {CompanySelector && <div className="mb-4">{CompanySelector}</div>}
         <Tabs value={activeTab} onValueChange={v => { setActiveTab(v as 'list' | 'new'); setEditingPr(null); }}>
           <div className="flex items-center justify-between mb-4">
             <TabsList>
@@ -375,6 +441,7 @@ export default function ComprasPage() {
             )}
             <PurchaseRequestForm
               initial={editingPr}
+              companyUsers={companyUsers}
               submitLabel={editingRejected ? 'Reenviar para aprobación' : 'Enviar para aprobación'}
               submitting={submitting}
               onSaveDraft={!editingPr ? (data) => handleCreateOrSubmit(data as Record<string, unknown>, 'borrador') : undefined}

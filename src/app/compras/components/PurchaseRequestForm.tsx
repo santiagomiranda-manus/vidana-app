@@ -8,13 +8,14 @@ import { Textarea } from '@/components/ui/textarea';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Loader2, Plus, Trash2 } from 'lucide-react';
-import type { PurchaseRequest, PurchaseRequestItem, PurchaseRequestCategory } from '@/lib/types';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Loader2, Plus, Trash2, UserCheck } from 'lucide-react';
+import type { PurchaseRequest, PurchaseRequestItem, PurchaseRequestCategory, PurchaseRequestAssignee, UserProfile } from '@/lib/types';
 import { formatMXN, CATEGORY_LABELS } from '@/lib/procurement';
 
 interface PurchaseRequestFormProps {
   initial?: PurchaseRequest | null;
+  companyUsers?: UserProfile[];
   onSubmit: (data: Omit<PurchaseRequest, 'id' | 'status' | 'shareholderApprovals' | 'comments' | 'createdBy' | 'createdByName' | 'companyId' | 'createdAt' | 'updatedAt' | 'lastStatusChangedAt' | 'remindersSent'>) => Promise<void>;
   onSaveDraft?: (data: Omit<PurchaseRequest, 'id' | 'status' | 'shareholderApprovals' | 'comments' | 'createdBy' | 'createdByName' | 'companyId' | 'createdAt' | 'updatedAt' | 'lastStatusChangedAt' | 'remindersSent'>) => Promise<void>;
   submitLabel?: string;
@@ -23,7 +24,14 @@ interface PurchaseRequestFormProps {
 
 const emptyItem = (): PurchaseRequestItem => ({ description: '', quantity: 1, unitCost: 0, totalCost: 0 });
 
-export function PurchaseRequestForm({ initial, onSubmit, onSaveDraft, submitLabel = 'Enviar para aprobación', submitting = false }: PurchaseRequestFormProps) {
+const STEP_CONFIG = [
+  { key: 'coo' as const, label: 'COO', roleFilter: 'coo', description: 'Paso 1 — Aprobación inicial' },
+  { key: 'finanzas' as const, label: 'Finanzas', roleFilter: 'finanzas', description: 'Paso 2 — Revisión financiera' },
+  { key: 'ceo' as const, label: 'CEO', roleFilter: 'ceo', description: 'Paso 3 — Aprobación ejecutiva' },
+  { key: 'accionistas' as const, label: 'Accionistas', roleFilter: 'accionista', description: 'Paso 4 — Aprobación final' },
+];
+
+export function PurchaseRequestForm({ initial, companyUsers = [], onSubmit, onSaveDraft, submitLabel = 'Enviar para aprobación', submitting = false }: PurchaseRequestFormProps) {
   const [title, setTitle] = useState(initial?.title ?? '');
   const [description, setDescription] = useState(initial?.description ?? '');
   const [category, setCategory] = useState<PurchaseRequestCategory>(initial?.category ?? 'insumos');
@@ -31,13 +39,34 @@ export function PurchaseRequestForm({ initial, onSubmit, onSaveDraft, submitLabe
   const [items, setItems] = useState<PurchaseRequestItem[]>(initial?.items?.length ? initial.items : [emptyItem()]);
   const [savingDraft, setSavingDraft] = useState(false);
 
+  // Assignees state
+  const [assigneeCoo, setAssigneeCoo] = useState(initial?.assignees?.coo?.uid ?? '');
+  const [assigneeFinanzas, setAssigneeFinanzas] = useState(initial?.assignees?.finanzas?.uid ?? '');
+  const [assigneeCeo, setAssigneeCeo] = useState(initial?.assignees?.ceo?.uid ?? '');
+  const [assigneeAccionistas, setAssigneeAccionistas] = useState<string[]>(
+    initial?.assignees?.accionistas?.map(a => a.uid) ?? []
+  );
+
   useEffect(() => {
     setTitle(initial?.title ?? '');
     setDescription(initial?.description ?? '');
     setCategory(initial?.category ?? 'insumos');
     setSupplierName(initial?.supplierName ?? '');
     setItems(initial?.items?.length ? initial.items : [emptyItem()]);
+    setAssigneeCoo(initial?.assignees?.coo?.uid ?? '');
+    setAssigneeFinanzas(initial?.assignees?.finanzas?.uid ?? '');
+    setAssigneeCeo(initial?.assignees?.ceo?.uid ?? '');
+    setAssigneeAccionistas(initial?.assignees?.accionistas?.map(a => a.uid) ?? []);
   }, [initial]);
+
+  const findUser = (uid: string) => companyUsers.find(u => u.uid === uid);
+  const usersByRole = (role: string) => companyUsers.filter(u => u.role === role);
+
+  const toggleAccionista = (uid: string) => {
+    setAssigneeAccionistas(prev =>
+      prev.includes(uid) ? prev.filter(id => id !== uid) : [...prev, uid]
+    );
+  };
 
   const updateItem = (idx: number, field: keyof PurchaseRequestItem, value: string | number) => {
     setItems(prev => prev.map((item, i) => {
@@ -54,6 +83,19 @@ export function PurchaseRequestForm({ initial, onSubmit, onSaveDraft, submitLabe
 
   const totalAmount = items.reduce((sum, item) => sum + item.totalCost, 0);
 
+  const buildAssignees = () => {
+    const assignees: PurchaseRequest['assignees'] = {};
+    const cooUser = findUser(assigneeCoo);
+    if (cooUser) assignees.coo = { uid: cooUser.uid, name: cooUser.name };
+    const finUser = findUser(assigneeFinanzas);
+    if (finUser) assignees.finanzas = { uid: finUser.uid, name: finUser.name };
+    const ceoUser = findUser(assigneeCeo);
+    if (ceoUser) assignees.ceo = { uid: ceoUser.uid, name: ceoUser.name };
+    const accUsers = assigneeAccionistas.map(findUser).filter(Boolean) as UserProfile[];
+    if (accUsers.length > 0) assignees.accionistas = accUsers.map(u => ({ uid: u.uid, name: u.name }));
+    return assignees;
+  };
+
   const buildData = () => ({
     title: title.trim(),
     description: description.trim(),
@@ -61,6 +103,7 @@ export function PurchaseRequestForm({ initial, onSubmit, onSaveDraft, submitLabe
     items,
     totalAmount,
     supplierName: supplierName.trim() || undefined,
+    assignees: buildAssignees(),
   });
 
   const isValid = title.trim().length > 0 && items.length > 0 && items.every(i => i.description.trim() && i.quantity > 0 && i.unitCost > 0);
@@ -143,6 +186,77 @@ export function PurchaseRequestForm({ initial, onSubmit, onSaveDraft, submitLabe
           </div>
         </CardContent>
       </Card>
+
+      {/* Step Assignees */}
+      {companyUsers.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base flex items-center gap-2">
+              <UserCheck className="h-4 w-4" />
+              Asignar responsables
+            </CardTitle>
+            <CardDescription>Selecciona quién aprueba en cada paso del flujo.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {STEP_CONFIG.map(step => {
+              const users = usersByRole(step.roleFilter);
+              if (step.key === 'accionistas') {
+                return (
+                  <div key={step.key} className="space-y-1">
+                    <Label>{step.label} <span className="text-xs text-muted-foreground font-normal">— {step.description}</span></Label>
+                    {users.length === 0 ? (
+                      <p className="text-xs text-muted-foreground italic">No hay usuarios con rol {step.roleFilter}</p>
+                    ) : (
+                      <div className="flex flex-wrap gap-2 mt-1">
+                        {users.map(u => {
+                          const selected = assigneeAccionistas.includes(u.uid);
+                          return (
+                            <button
+                              key={u.uid}
+                              type="button"
+                              onClick={() => toggleAccionista(u.uid)}
+                              className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
+                                selected
+                                  ? 'bg-primary text-primary-foreground border-primary'
+                                  : 'bg-muted/50 text-muted-foreground border-border hover:bg-muted'
+                              }`}
+                            >
+                              {u.name}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              }
+
+              const value = step.key === 'coo' ? assigneeCoo : step.key === 'finanzas' ? assigneeFinanzas : assigneeCeo;
+              const setter = step.key === 'coo' ? setAssigneeCoo : step.key === 'finanzas' ? setAssigneeFinanzas : setAssigneeCeo;
+
+              return (
+                <div key={step.key} className="space-y-1">
+                  <Label>{step.label} <span className="text-xs text-muted-foreground font-normal">— {step.description}</span></Label>
+                  {users.length === 0 ? (
+                    <p className="text-xs text-muted-foreground italic">No hay usuarios con rol {step.roleFilter}</p>
+                  ) : (
+                    <Select value={value} onValueChange={setter}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Seleccionar responsable..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {users.map(u => (
+                          <SelectItem key={u.uid} value={u.uid}>{u.name}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                </div>
+              );
+            })}
+          </CardContent>
+        </Card>
+      )}
 
       {/* Actions */}
       <div className="flex gap-3">

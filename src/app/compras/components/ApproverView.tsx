@@ -47,7 +47,17 @@ export function ApproverView({
   const [rejectingPr, setRejectingPr] = useState<PurchaseRequest | null>(null);
   const [detailPr, setDetailPr] = useState<PurchaseRequest | null>(null);
 
-  const pendingPrs = prs.filter(pr => pr.status === pendingStatus);
+  const pendingPrs = prs.filter(pr => {
+    if (pr.status !== pendingStatus) return false;
+    // If the PR has an assignee for this step, only show it to that person
+    const stepKey = pendingStatus === 'pendiente_coo' ? 'coo'
+      : pendingStatus === 'pendiente_finanzas' ? 'finanzas'
+      : pendingStatus === 'pendiente_ceo' ? 'ceo' : null;
+    if (stepKey && pr.assignees?.[stepKey]?.uid) {
+      return pr.assignees[stepKey]!.uid === currentUserUid;
+    }
+    return true; // no assignee set → visible to anyone with the role
+  });
 
   const handleApprove = async (pr: PurchaseRequest) => {
     if (!pr.id) return;

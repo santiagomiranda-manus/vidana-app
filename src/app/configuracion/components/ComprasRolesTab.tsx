@@ -1,55 +1,31 @@
 'use client';
 
-import { useState, type FC } from 'react';
+import { useState, useMemo, type FC } from 'react';
 import { useFirebase, useCollection, useMemoFirebase, useUser } from '@/firebase';
 import { collection, query, doc, orderBy, updateDoc, where } from 'firebase/firestore';
 import { type Company, type UserProfile } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
-import { ShieldCheck, Building2 } from 'lucide-react';
+import { ShieldCheck, Building2, UserPlus, X } from 'lucide-react';
 import { SkeletonTable } from '@/components/ui/skeleton-layouts';
-import { EmptyState } from '@/components/ui/empty-state';
 
 type ApprovalRole = 'coo' | 'finanzas' | 'ceo' | 'accionista';
-type BaseRole = 'admin' | 'operations' | 'user';
-type AnyRole = ApprovalRole | BaseRole | 'customer';
 
-const APPROVAL_ROLES: { value: ApprovalRole; label: string; description: string }[] = [
-    { value: 'coo', label: 'COO', description: 'Aprueba solicitudes en primera instancia' },
-    { value: 'finanzas', label: 'Finanzas', description: 'Aprueba después del COO' },
-    { value: 'ceo', label: 'CEO', description: 'Aprueba después de Finanzas' },
-    { value: 'accionista', label: 'Accionista', description: 'Aprobación final' },
+const STEP_CONFIG: { role: ApprovalRole; label: string; description: string; multi?: boolean }[] = [
+    { role: 'coo', label: 'COO', description: 'Aprueba solicitudes en primera instancia' },
+    { role: 'finanzas', label: 'Finanzas', description: 'Aprueba después del COO' },
+    { role: 'ceo', label: 'CEO', description: 'Aprueba después de Finanzas' },
+    { role: 'accionista', label: 'Accionista', description: 'Aprobación final (puede ser más de uno)', multi: true },
 ];
 
-const isApprovalRole = (role: AnyRole | undefined): role is ApprovalRole =>
-    role === 'coo' || role === 'finanzas' || role === 'ceo' || role === 'accionista';
-
-const roleBadge = (role: AnyRole | undefined) => {
+const roleBadgeColor = (role: ApprovalRole) => {
     switch (role) {
-        case 'coo':        return 'bg-purple-100 text-purple-800';
-        case 'finanzas':   return 'bg-blue-100 text-blue-800';
-        case 'ceo':        return 'bg-indigo-100 text-indigo-800';
-        case 'accionista': return 'bg-rose-100 text-rose-800';
-        case 'admin':      return 'bg-green-100 text-green-800';
-        case 'operations': return 'bg-amber-100 text-amber-800';
-        default:           return 'bg-gray-100 text-gray-700';
-    }
-};
-
-const roleLabel = (role: AnyRole | undefined) => {
-    switch (role) {
-        case 'coo':        return 'COO';
-        case 'finanzas':   return 'Finanzas';
-        case 'ceo':        return 'CEO';
-        case 'accionista': return 'Accionista';
-        case 'admin':      return 'Admin';
-        case 'operations': return 'Operaciones';
-        case 'user':       return 'Usuario';
-        case 'customer':   return 'Cliente';
-        default:           return role ?? '—';
+        case 'coo':        return 'bg-purple-100 text-purple-800 border-purple-200';
+        case 'finanzas':   return 'bg-blue-100 text-blue-800 border-blue-200';
+        case 'ceo':        return 'bg-indigo-100 text-indigo-800 border-indigo-200';
+        case 'accionista': return 'bg-rose-100 text-rose-800 border-rose-200';
     }
 };
 
@@ -59,6 +35,7 @@ export const ComprasRolesTab: FC = () => {
     const { user: currentUser } = useUser();
 
     const [selectedCompanyId, setSelectedCompanyId] = useState<string>('');
+    const [updating, setUpdating] = useState<string | null>(null);
 
     const companiesQuery = useMemoFirebase(() =>
         firestore ? query(collection(firestore, 'companies'), orderBy('name')) : null,
@@ -76,35 +53,65 @@ export const ComprasRolesTab: FC = () => {
     [firestore, selectedCompanyId]);
     const { data: users, isLoading: usersLoading } = useCollection<UserProfile>(usersQuery);
 
-    const handleRoleChange = (user: UserProfile, newRole: AnyRole) => {
+    // Users currently assigned to each approval role
+    const assignedByRole = useMemo(() => {
+        const map: Record<ApprovalRole, UserProfile[]> = { coo: [], finanzas: [], ceo: [], accionista: [] };
+        if (!users) return map;
+        for (const u of users) {
+            if (u.role === 'coo' || u.role === 'finanzas' || u.role === 'ceo' || u.role === 'accionista') {
+                map[u.role].push(u);
+            }
+        }
+        return map;
+    }, [users]);
+
+    // Users available to be assigned (not currently in an approval role)
+    const availableUsers = useMemo(() => {
+        if (!users) return [];
+        return users.filter(u => u.role !== 'coo' && u.role !== 'finanzas' && u.role !== 'ceo' && u.role !== 'accionista');
+    }, [users]);
+
+    const assignRole = async (userUid: string, role: ApprovalRole) => {
         if (!firestore) return;
-        if (user.uid === currentUser?.uid) {
+        const targetUser = users?.find(u => u.uid === userUid);
+        if (!targetUser) return;
+        if (targetUser.uid === currentUser?.uid) {
+            toast({ variant: 'destructive', title: 'Error', description: 'No puede asignarse un rol a sí mismo.' });
+            return;
+        }
+        setUpdating(userUid);
+        try {
+            await updateDoc(doc(firestore, 'users', userUid), { role });
+            toast({ title: 'Rol asignado', description: `${targetUser.name} asignado como ${STEP_CONFIG.find(s => s.role === role)?.label}.` });
+        } catch (error: unknown) {
+            toast({ variant: 'destructive', title: 'Error', description: error instanceof Error ? error.message : 'Error desconocido' });
+        } finally {
+            setUpdating(null);
+        }
+    };
+
+    const removeRole = async (userUid: string) => {
+        if (!firestore) return;
+        const targetUser = users?.find(u => u.uid === userUid);
+        if (!targetUser) return;
+        if (targetUser.uid === currentUser?.uid) {
             toast({ variant: 'destructive', title: 'Error', description: 'No puede cambiar su propio rol.' });
             return;
         }
-        const userDocRef = doc(firestore, 'users', user.uid);
-        updateDoc(userDocRef, { role: newRole })
-            .then(() => {
-                toast({
-                    title: 'Rol actualizado',
-                    description: `${user.name} ahora tiene el rol "${roleLabel(newRole as AnyRole)}".`,
-                });
-            })
-            .catch((error: unknown) => {
-                toast({
-                    variant: 'destructive',
-                    title: 'Error al actualizar',
-                    description: error instanceof Error ? error.message : 'Error desconocido',
-                });
-            });
+        setUpdating(userUid);
+        try {
+            await updateDoc(doc(firestore, 'users', userUid), { role: 'user' });
+            toast({ title: 'Rol removido', description: `${targetUser.name} ya no tiene rol de aprobación.` });
+        } catch (error: unknown) {
+            toast({ variant: 'destructive', title: 'Error', description: error instanceof Error ? error.message : 'Error desconocido' });
+        } finally {
+            setUpdating(null);
+        }
     };
-
-    const approvers = users?.filter(u => isApprovalRole(u.role as AnyRole));
-    const regularUsers = users?.filter(u => !isApprovalRole(u.role as AnyRole));
 
     return (
         <div className="space-y-6">
-            {/* Company selector */}
+            {/* Header + Company selector */}
             <Card className="rounded-xl shadow-card hover:shadow-card-hover transition-all duration-200">
                 <CardHeader>
                     <CardTitle className="flex items-center gap-2">
@@ -112,8 +119,7 @@ export const ComprasRolesTab: FC = () => {
                         Roles de Aprobación de Compras
                     </CardTitle>
                     <CardDescription>
-                        Asigne roles de aprobación a usuarios para el flujo de solicitudes de compra.
-                        El flujo es: <span className="font-medium">COO → Finanzas → CEO → Accionista</span>.
+                        Asigne una persona a cada paso del flujo de aprobación: <span className="font-medium">COO → Finanzas → CEO → Accionista</span>.
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -137,163 +143,96 @@ export const ComprasRolesTab: FC = () => {
                 </CardContent>
             </Card>
 
-            {/* Approval role flow info */}
-            <div className="grid grid-cols-4 gap-3">
-                {APPROVAL_ROLES.map((r, i) => (
-                    <div
-                        key={r.value}
-                        className="flex flex-col gap-1 rounded-xl border bg-card p-4 shadow-sm"
-                    >
-                        <div className="flex items-center gap-2">
-                            <span className="text-xs font-bold text-muted-foreground">Paso {i + 1}</span>
-                        </div>
-                        <span className={`inline-block w-fit px-2 py-0.5 text-xs font-semibold rounded-full ${roleBadge(r.value)}`}>
-                            {r.label}
-                        </span>
-                        <p className="text-xs text-muted-foreground">{r.description}</p>
-                    </div>
-                ))}
-            </div>
-
-            {/* Users table */}
+            {/* Step cards with assignment */}
             {selectedCompanyId && (
-                <>
-                    {/* Current approvers */}
-                    <Card className="rounded-xl shadow-card hover:shadow-card-hover transition-all duration-200">
-                        <CardHeader>
-                            <CardTitle className="text-base">Aprobadores asignados</CardTitle>
-                            <CardDescription>Usuarios con rol de aprobación activo en esta empresa.</CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                            {usersLoading ? (
-                                <SkeletonTable rows={3} cols={4} />
-                            ) : !approvers || approvers.length === 0 ? (
-                                <EmptyState
-                                    icon={ShieldCheck}
-                                    title="Sin aprobadores configurados"
-                                    description="Asigne roles de aprobación a usuarios en la tabla de abajo."
-                                />
-                            ) : (
-                                <div className="overflow-x-auto">
-                                    <Table>
-                                        <TableHeader>
-                                            <TableRow className="bg-muted/30">
-                                                <TableHead>Nombre</TableHead>
-                                                <TableHead>Email</TableHead>
-                                                <TableHead className="text-center">Rol</TableHead>
-                                                <TableHead className="text-right">Cambiar rol</TableHead>
-                                            </TableRow>
-                                        </TableHeader>
-                                        <TableBody>
-                                            {approvers.map(user => (
-                                                <UserRow
-                                                    key={user.uid}
-                                                    user={user}
-                                                    isSelf={user.uid === currentUser?.uid}
-                                                    onRoleChange={handleRoleChange}
-                                                />
-                                            ))}
-                                        </TableBody>
-                                    </Table>
-                                </div>
-                            )}
-                        </CardContent>
-                    </Card>
+                usersLoading ? (
+                    <SkeletonTable rows={4} cols={3} />
+                ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        {STEP_CONFIG.map((step, i) => {
+                            const assigned = assignedByRole[step.role];
+                            return (
+                                <Card key={step.role} className="rounded-xl shadow-card hover:shadow-card-hover transition-all duration-200">
+                                    <CardHeader className="pb-3">
+                                        <div className="flex items-center gap-2">
+                                            <span className="text-xs font-bold text-muted-foreground">Paso {i + 1}</span>
+                                            <span className={`px-2 py-0.5 text-xs font-semibold rounded-full border ${roleBadgeColor(step.role)}`}>
+                                                {step.label}
+                                            </span>
+                                        </div>
+                                        <CardDescription className="text-xs">{step.description}</CardDescription>
+                                    </CardHeader>
+                                    <CardContent className="space-y-3">
+                                        {/* Currently assigned users */}
+                                        {assigned.length > 0 && (
+                                            <div className="space-y-2">
+                                                {assigned.map(u => (
+                                                    <div key={u.uid} className="flex items-center justify-between bg-muted/50 rounded-lg px-3 py-2">
+                                                        <div>
+                                                            <p className="text-sm font-medium">{u.name}</p>
+                                                            <p className="text-xs text-muted-foreground">{u.email}</p>
+                                                        </div>
+                                                        <Button
+                                                            size="icon"
+                                                            variant="ghost"
+                                                            className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                                                            onClick={() => removeRole(u.uid)}
+                                                            disabled={updating === u.uid || u.uid === currentUser?.uid}
+                                                        >
+                                                            <X className="h-4 w-4" />
+                                                        </Button>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        )}
 
-                    {/* All other users */}
-                    <Card className="rounded-xl shadow-card hover:shadow-card-hover transition-all duration-200">
-                        <CardHeader>
-                            <CardTitle className="text-base">Otros usuarios de la empresa</CardTitle>
-                            <CardDescription>Asigne un rol de aprobación a cualquiera de estos usuarios.</CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                            {usersLoading ? (
-                                <SkeletonTable rows={4} cols={4} />
-                            ) : !regularUsers || regularUsers.length === 0 ? (
-                                <p className="text-sm text-muted-foreground text-center py-8">
-                                    Todos los usuarios de esta empresa ya tienen un rol de aprobación.
-                                </p>
-                            ) : (
-                                <div className="overflow-x-auto">
-                                    <Table>
-                                        <TableHeader>
-                                            <TableRow className="bg-muted/30">
-                                                <TableHead>Nombre</TableHead>
-                                                <TableHead>Email</TableHead>
-                                                <TableHead className="text-center">Rol actual</TableHead>
-                                                <TableHead className="text-right">Asignar rol de aprobación</TableHead>
-                                            </TableRow>
-                                        </TableHeader>
-                                        <TableBody>
-                                            {regularUsers.map(user => (
-                                                <UserRow
-                                                    key={user.uid}
-                                                    user={user}
-                                                    isSelf={user.uid === currentUser?.uid}
-                                                    onRoleChange={handleRoleChange}
-                                                />
-                                            ))}
-                                        </TableBody>
-                                    </Table>
-                                </div>
-                            )}
-                        </CardContent>
-                    </Card>
-                </>
+                                        {/* Add user selector — show if multi or if none assigned yet */}
+                                        {(step.multi || assigned.length === 0) && availableUsers.length > 0 && (
+                                            <Select
+                                                value=""
+                                                onValueChange={(uid) => assignRole(uid, step.role)}
+                                                disabled={updating !== null}
+                                            >
+                                                <SelectTrigger className="w-full">
+                                                    <div className="flex items-center gap-2 text-muted-foreground">
+                                                        <UserPlus className="h-3.5 w-3.5" />
+                                                        <span className="text-sm">
+                                                            {assigned.length === 0 ? 'Seleccionar persona...' : 'Agregar otra persona...'}
+                                                        </span>
+                                                    </div>
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                    {availableUsers.map(u => (
+                                                        <SelectItem key={u.uid} value={u.uid}>
+                                                            <div className="flex flex-col">
+                                                                <span>{u.name}</span>
+                                                                <span className="text-xs text-muted-foreground">{u.email}</span>
+                                                            </div>
+                                                        </SelectItem>
+                                                    ))}
+                                                </SelectContent>
+                                            </Select>
+                                        )}
+
+                                        {/* No available users message */}
+                                        {assigned.length === 0 && availableUsers.length === 0 && (
+                                            <p className="text-xs text-muted-foreground italic text-center py-2">
+                                                No hay usuarios disponibles para asignar.
+                                            </p>
+                                        )}
+                                    </CardContent>
+                                </Card>
+                            );
+                        })}
+                    </div>
+                )
             )}
 
             {!selectedCompanyId && !companiesLoading && (
                 <div className="flex items-center justify-center py-16 text-muted-foreground text-sm">
-                    Seleccione una empresa para ver y gestionar sus aprobadores.
+                    Seleccione una empresa para configurar los aprobadores.
                 </div>
             )}
         </div>
-    );
-};
-
-
-// =============================================================
-// Row sub-component
-// =============================================================
-
-interface UserRowProps {
-    user: UserProfile;
-    isSelf: boolean;
-    onRoleChange: (user: UserProfile, newRole: AnyRole) => void;
-}
-
-const UserRow: FC<UserRowProps> = ({ user, isSelf, onRoleChange }) => {
-    const currentRole = user.role as AnyRole | undefined;
-
-    return (
-        <TableRow className="hover:bg-muted/30 transition-colors">
-            <TableCell className="font-medium">{user.name}</TableCell>
-            <TableCell className="text-muted-foreground">{user.email}</TableCell>
-            <TableCell className="text-center">
-                <span className={`px-2 py-1 text-xs font-semibold rounded-full ${roleBadge(currentRole)}`}>
-                    {roleLabel(currentRole)}
-                </span>
-            </TableCell>
-            <TableCell className="text-right">
-                <Select
-                    value={currentRole ?? ''}
-                    onValueChange={(v) => onRoleChange(user, v as AnyRole)}
-                    disabled={isSelf}
-                >
-                    <SelectTrigger className="w-44 ml-auto">
-                        <SelectValue placeholder="Seleccionar…" />
-                    </SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value="operations">Operaciones (base)</SelectItem>
-                        <SelectItem value="admin">Administrador</SelectItem>
-                        <SelectItem value="user">Usuario</SelectItem>
-                        <SelectItem value="coo">COO</SelectItem>
-                        <SelectItem value="finanzas">Finanzas</SelectItem>
-                        <SelectItem value="ceo">CEO</SelectItem>
-                        <SelectItem value="accionista">Accionista</SelectItem>
-                    </SelectContent>
-                </Select>
-            </TableCell>
-        </TableRow>
     );
 };

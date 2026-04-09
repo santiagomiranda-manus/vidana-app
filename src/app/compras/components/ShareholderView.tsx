@@ -33,7 +33,14 @@ export function ShareholderView({
   const [rejectingPr, setRejectingPr] = useState<PurchaseRequest | null>(null);
   const [detailPr, setDetailPr] = useState<PurchaseRequest | null>(null);
 
-  const pendingPrs = prs.filter(pr => pr.status === 'pendiente_accionistas');
+  const pendingPrs = prs.filter(pr => {
+    if (pr.status !== 'pendiente_accionistas') return false;
+    // If the PR has assigned shareholders, only show it to them
+    if (pr.assignees?.accionistas && pr.assignees.accionistas.length > 0) {
+      return pr.assignees.accionistas.some(a => a.uid === currentUserUid);
+    }
+    return true; // no assignees set → visible to all shareholders
+  });
 
   const handleApprove = async (pr: PurchaseRequest) => {
     if (!pr.id) return;
