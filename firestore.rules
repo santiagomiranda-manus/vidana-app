@@ -5,17 +5,20 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     // Helper functions
+    function getUserData(userId) {
+      return get(/databases/$(database)/documents/users/$(userId)).data;
+    }
+
     function isAdmin() {
-      // Use the document-based role check for maximum reliability
       return isUserAdmin(request.auth.uid);
     }
 
     function isUserAdmin(userId) {
-      return get(/databases/$(database)/documents/users/$(userId)).data.role == 'admin';
+      return getUserData(userId).role == 'admin';
     }
 
     function isOperationsOrAbove(userId) {
-      let role = get(/databases/$(database)/documents/users/$(userId)).data.role;
+      let role = getUserData(userId).role;
       return role == 'admin' || role == 'operations';
     }
 
@@ -23,12 +26,28 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid == userId;
     }
 
+    // Tenant isolation: user must belong to the company being accessed
+    function belongsToCompany(userId, companyId) {
+      return getUserData(userId).companyId == companyId;
+    }
+
+    function isMemberOrAdmin(companyId) {
+      let data = getUserData(request.auth.uid);
+      return data.role == 'admin' || data.companyId == companyId;
+    }
+
+    function isProcurementRole(userId) {
+      let role = getUserData(userId).role;
+      return role == 'coo' || role == 'finanzas' || role == 'ceo' || role == 'accionista';
+    }
+
     /**
      * @description Allows read access to company information for all users.
      * @path /companies/{companyId}
      */
     match /companies/{companyId} {
-      allow get, list: if request.auth != null;
+      allow get: if request.auth != null && isMemberOrAdmin(companyId);
+      allow list: if request.auth != null && isUserAdmin(request.auth.uid);
       allow create, update: if isUserAdmin(request.auth.uid);
       allow delete: if false;
     }
@@ -37,8 +56,8 @@ service cloud.firestore {
      * @description Rules for employee data within a company.
      */
     match /companies/{companyId}/employees/{employeeId} {
-      allow get, list: if request.auth != null;
-      allow create: if request.auth != null && request.resource.data.companyId == companyId;
+      allow get, list: if request.auth != null && isMemberOrAdmin(companyId);
+      allow create: if request.auth != null && isMemberOrAdmin(companyId) && request.resource.data.companyId == companyId;
       allow update, delete: if isUserAdmin(request.auth.uid);
     }
 
@@ -46,8 +65,8 @@ service cloud.firestore {
      * @description Rules for consumption data within a company.
      */
     match /companies/{companyId}/consumptions/{consumptionId} {
-      allow get, list: if request.auth != null;
-      allow create: if request.auth != null && request.resource.data.companyId == companyId;
+      allow get, list: if request.auth != null && isMemberOrAdmin(companyId);
+      allow create: if request.auth != null && isMemberOrAdmin(companyId) && request.resource.data.companyId == companyId;
       allow update, delete: if isUserAdmin(request.auth.uid);
     }
 
@@ -55,7 +74,7 @@ service cloud.firestore {
      * @description Rules for menu items for a specific company's kiosk.
      */
     match /companies/{companyId}/menuItems/{menuItemId} {
-      allow get, list: if request.auth != null;
+      allow get, list: if request.auth != null && isMemberOrAdmin(companyId);
       allow create, update, delete: if isUserAdmin(request.auth.uid);
     }
 
@@ -63,7 +82,7 @@ service cloud.firestore {
      * @description Rules for menu schedules within a company (customer ordering portal).
      */
     match /companies/{companyId}/menuSchedules/{scheduleId} {
-      allow get, list: if request.auth != null;
+      allow get, list: if request.auth != null && isMemberOrAdmin(companyId);
       allow create, update, delete: if request.auth != null && isUserAdmin(request.auth.uid);
     }
 
@@ -145,43 +164,53 @@ service cloud.firestore {
     // — Inventory ————————————————————————————————————————————————————————————————————
 
     match /companies/{companyId}/ingredients/{ingredientId} {
-      allow get, list: if request.auth != null;
-      allow create, update, delete: if request.auth != null && isOperationsOrAbove(request.auth.uid);
+      allow get, list: if request.auth != null && isMemberOrAdmin(companyId);
+      allow create, update, delete: if request.auth != null && isOperationsOrAbove(request.auth.uid) && isMemberOrAdmin(companyId);
     }
 
     match /companies/{companyId}/stockMovements/{movementId} {
-      allow get, list: if request.auth != null;
-      allow create: if request.auth != null;
-      allow update, delete: if request.auth != null && isOperationsOrAbove(request.auth.uid);
+      allow get, list: if request.auth != null && isMemberOrAdmin(companyId);
+      allow create: if request.auth != null && isMemberOrAdmin(companyId);
+      allow update, delete: if request.auth != null && isOperationsOrAbove(request.auth.uid) && isMemberOrAdmin(companyId);
     }
 
     match /companies/{companyId}/suppliers/{supplierId} {
-      allow get, list: if request.auth != null;
-      allow create, update, delete: if request.auth != null && isOperationsOrAbove(request.auth.uid);
+      allow get, list: if request.auth != null && isMemberOrAdmin(companyId);
+      allow create, update, delete: if request.auth != null && isOperationsOrAbove(request.auth.uid) && isMemberOrAdmin(companyId);
     }
 
     match /companies/{companyId}/purchaseOrders/{orderId} {
-      allow get, list: if request.auth != null;
-      allow create, update: if request.auth != null && isOperationsOrAbove(request.auth.uid);
+      allow get, list: if request.auth != null && isMemberOrAdmin(companyId);
+      allow create, update: if request.auth != null && isOperationsOrAbove(request.auth.uid) && isMemberOrAdmin(companyId);
+      allow delete: if false;
+    }
+
+    // — Purchase Requests (Compras) ————————————————————————————————————————————
+
+    match /companies/{companyId}/purchaseRequests/{prId} {
+      allow get, list: if request.auth != null && isMemberOrAdmin(companyId);
+      allow create: if request.auth != null && isMemberOrAdmin(companyId);
+      allow update: if request.auth != null && isMemberOrAdmin(companyId)
+                     && (isOperationsOrAbove(request.auth.uid) || isProcurementRole(request.auth.uid));
       allow delete: if false;
     }
 
     // — Recipes ————————————————————————————————————————————————————————————————————
 
     match /companies/{companyId}/recipes/{recipeId} {
-      allow get, list: if request.auth != null;
-      allow create, update, delete: if request.auth != null && isOperationsOrAbove(request.auth.uid);
+      allow get, list: if request.auth != null && isMemberOrAdmin(companyId);
+      allow create, update, delete: if request.auth != null && isOperationsOrAbove(request.auth.uid) && isMemberOrAdmin(companyId);
     }
 
     match /companies/{companyId}/weeklyMenus/{menuId} {
-      allow get, list: if request.auth != null;
-      allow create, update, delete: if request.auth != null && isOperationsOrAbove(request.auth.uid);
+      allow get, list: if request.auth != null && isMemberOrAdmin(companyId);
+      allow create, update, delete: if request.auth != null && isOperationsOrAbove(request.auth.uid) && isMemberOrAdmin(companyId);
     }
 
     // — Costs ————————————————————————————————————————————————————————————————————
 
     match /companies/{companyId}/laborCosts/{costId} {
-      allow get, list: if request.auth != null;
+      allow get, list: if request.auth != null && isMemberOrAdmin(companyId);
       allow create, update: if isUserAdmin(request.auth.uid);
       allow delete: if false;
     }
@@ -189,7 +218,7 @@ service cloud.firestore {
     // — Operational Costs ————————————————————————————————————————————————————
 
     match /companies/{companyId}/operationalCosts/{costId} {
-      allow get, list: if request.auth != null;
+      allow get, list: if request.auth != null && isMemberOrAdmin(companyId);
       allow create, update: if request.auth != null && isUserAdmin(request.auth.uid)
                              && request.resource.data.companyId == companyId;
       allow delete: if false;
@@ -233,7 +262,7 @@ service cloud.firestore {
     // — RFID Devices ——————————————————————————————————————————————
 
     match /companies/{companyId}/rfidDevices/{deviceId} {
-      allow get, list: if request.auth != null;
+      allow get, list: if request.auth != null && isMemberOrAdmin(companyId);
       allow create, update: if request.auth != null && isUserAdmin(request.auth.uid)
                              && request.resource.data.companyId == companyId;
       allow delete: if false;
@@ -242,9 +271,9 @@ service cloud.firestore {
     // — RFID Taps (written by Cloud Run poller, read by app) ————————
 
     match /companies/{companyId}/rfidTaps/{tapId} {
-      allow get, list: if request.auth != null;
-      allow create: if request.auth != null;  // Cloud Run service account
-      allow update: if request.auth != null;  // app updates status after processing
+      allow get, list: if request.auth != null && isMemberOrAdmin(companyId);
+      allow create: if request.auth != null && isMemberOrAdmin(companyId);
+      allow update: if request.auth != null && isMemberOrAdmin(companyId);
       allow delete: if false;
     }
 
