@@ -2,7 +2,7 @@
 
 import { useState, useMemo, type FC } from 'react';
 import { useFirebase, useCollection, useMemoFirebase, useUser } from '@/firebase';
-import { collection, query, doc, orderBy, updateDoc, where } from 'firebase/firestore';
+import { collection, query, doc, orderBy, updateDoc } from 'firebase/firestore';
 import { type Company, type UserProfile } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -42,38 +42,39 @@ export const ComprasRolesTab: FC = () => {
     [firestore]);
     const { data: companies, isLoading: companiesLoading } = useCollection<Company>(companiesQuery);
 
-    const usersQuery = useMemoFirebase(() =>
+    // Load ALL users (not filtered by company) so admin can assign anyone
+    const allUsersQuery = useMemoFirebase(() =>
         firestore && selectedCompanyId
-            ? query(
-                collection(firestore, 'users'),
-                where('companyId', '==', selectedCompanyId),
-                orderBy('name'),
-              )
+            ? query(collection(firestore, 'users'), orderBy('name'))
             : null,
     [firestore, selectedCompanyId]);
-    const { data: users, isLoading: usersLoading } = useCollection<UserProfile>(usersQuery);
+    const { data: allUsers, isLoading: usersLoading } = useCollection<UserProfile>(allUsersQuery);
 
-    // Users currently assigned to each approval role
+    // Users currently assigned to each approval role FOR the selected company
     const assignedByRole = useMemo(() => {
         const map: Record<ApprovalRole, UserProfile[]> = { coo: [], finanzas: [], ceo: [], accionista: [] };
-        if (!users) return map;
-        for (const u of users) {
-            if (u.role === 'coo' || u.role === 'finanzas' || u.role === 'ceo' || u.role === 'accionista') {
+        if (!allUsers) return map;
+        for (const u of allUsers) {
+            if (u.companyId === selectedCompanyId &&
+                (u.role === 'coo' || u.role === 'finanzas' || u.role === 'ceo' || u.role === 'accionista')) {
                 map[u.role].push(u);
             }
         }
         return map;
-    }, [users]);
+    }, [allUsers, selectedCompanyId]);
 
-    // Users available to be assigned (not currently in an approval role)
+    // All users not currently assigned to an approval role in this company
     const availableUsers = useMemo(() => {
-        if (!users) return [];
-        return users.filter(u => u.role !== 'coo' && u.role !== 'finanzas' && u.role !== 'ceo' && u.role !== 'accionista');
-    }, [users]);
+        if (!allUsers) return [];
+        const assignedUids = new Set(
+            Object.values(assignedByRole).flat().map(u => u.uid)
+        );
+        return allUsers.filter(u => !assignedUids.has(u.uid));
+    }, [allUsers, assignedByRole]);
 
     const assignRole = async (userUid: string, role: ApprovalRole) => {
-        if (!firestore) return;
-        const targetUser = users?.find(u => u.uid === userUid);
+        if (!firestore || !selectedCompanyId) return;
+        const targetUser = allUsers?.find(u => u.uid === userUid);
         if (!targetUser) return;
         if (targetUser.uid === currentUser?.uid) {
             toast({ variant: 'destructive', title: 'Error', description: 'No puede asignarse un rol a sí mismo.' });
@@ -81,7 +82,7 @@ export const ComprasRolesTab: FC = () => {
         }
         setUpdating(userUid);
         try {
-            await updateDoc(doc(firestore, 'users', userUid), { role });
+            await updateDoc(doc(firestore, 'users', userUid), { role, companyId: selectedCompanyId });
             toast({ title: 'Rol asignado', description: `${targetUser.name} asignado como ${STEP_CONFIG.find(s => s.role === role)?.label}.` });
         } catch (error: unknown) {
             toast({ variant: 'destructive', title: 'Error', description: error instanceof Error ? error.message : 'Error desconocido' });
@@ -92,7 +93,7 @@ export const ComprasRolesTab: FC = () => {
 
     const removeRole = async (userUid: string) => {
         if (!firestore) return;
-        const targetUser = users?.find(u => u.uid === userUid);
+        const targetUser = allUsers?.find(u => u.uid === userUid);
         if (!targetUser) return;
         if (targetUser.uid === currentUser?.uid) {
             toast({ variant: 'destructive', title: 'Error', description: 'No puede cambiar su propio rol.' });
@@ -202,14 +203,17 @@ export const ComprasRolesTab: FC = () => {
                                                     </div>
                                                 </SelectTrigger>
                                                 <SelectContent>
-                                                    {availableUsers.map(u => (
-                                                        <SelectItem key={u.uid} value={u.uid}>
-                                                            <div className="flex flex-col">
-                                                                <span>{u.name}</span>
-                                                                <span className="text-xs text-muted-foreground">{u.email}</span>
-                                                            </div>
-                                                        </SelectItem>
-                                                    ))}
+                                                    {availableUsers.map(u => {
+                                                        const companyName = companies?.find(c => c.id === u.companyId)?.name;
+                                                        return (
+                                                            <SelectItem key={u.uid} value={u.uid}>
+                                                                <div className="flex flex-col">
+                                                                    <span>{u.name}</span>
+                                                                    <span className="text-xs text-muted-foreground">{u.email}{companyName ? ` · ${companyName}` : ''}</span>
+                                                                </div>
+                                                            </SelectItem>
+                                                        );
+                                                    })}
                                                 </SelectContent>
                                             </Select>
                                         )}
