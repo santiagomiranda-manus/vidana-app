@@ -96,15 +96,18 @@ export function PurchaseRequestForm({ initial, companyUsers = [], onSubmit, onSa
     return assignees;
   };
 
-  const buildData = () => ({
-    title: title.trim(),
-    description: description.trim(),
-    category,
-    items,
-    totalAmount,
-    supplierName: supplierName.trim() || undefined,
-    assignees: buildAssignees(),
-  });
+  const buildData = () => {
+    const data: Record<string, unknown> = {
+      title: title.trim(),
+      description: description.trim(),
+      category,
+      items,
+      totalAmount,
+      assignees: buildAssignees(),
+    };
+    if (supplierName.trim()) data.supplierName = supplierName.trim();
+    return data;
+  };
 
   const isValid = title.trim().length > 0 && items.length > 0 && items.every(i => i.description.trim() && i.quantity > 0 && i.unitCost > 0);
 

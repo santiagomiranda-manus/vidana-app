@@ -285,7 +285,7 @@ export default function ComprasPage() {
     );
   }
 
-  const hasAccess = isCreator || isApprover || isCeo || isShareholder;
+  const hasAccess = isAdmin || isCreator || isApprover || isCeo || isShareholder;
   if (!hasAccess) {
     return (
       <AppShell>

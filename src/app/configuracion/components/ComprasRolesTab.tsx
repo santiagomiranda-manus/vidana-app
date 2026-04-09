@@ -76,10 +76,6 @@ export const ComprasRolesTab: FC = () => {
         if (!firestore || !selectedCompanyId) return;
         const targetUser = allUsers?.find(u => u.uid === userUid);
         if (!targetUser) return;
-        if (targetUser.uid === currentUser?.uid) {
-            toast({ variant: 'destructive', title: 'Error', description: 'No puede asignarse un rol a sí mismo.' });
-            return;
-        }
         setUpdating(userUid);
         try {
             await updateDoc(doc(firestore, 'users', userUid), { role, companyId: selectedCompanyId });
@@ -95,10 +91,6 @@ export const ComprasRolesTab: FC = () => {
         if (!firestore) return;
         const targetUser = allUsers?.find(u => u.uid === userUid);
         if (!targetUser) return;
-        if (targetUser.uid === currentUser?.uid) {
-            toast({ variant: 'destructive', title: 'Error', description: 'No puede cambiar su propio rol.' });
-            return;
-        }
         setUpdating(userUid);
         try {
             await updateDoc(doc(firestore, 'users', userUid), { role: 'user' });
@@ -178,7 +170,7 @@ export const ComprasRolesTab: FC = () => {
                                                             variant="ghost"
                                                             className="h-7 w-7 text-muted-foreground hover:text-destructive"
                                                             onClick={() => removeRole(u.uid)}
-                                                            disabled={updating === u.uid || u.uid === currentUser?.uid}
+                                                            disabled={updating === u.uid}
                                                         >
                                                             <X className="h-4 w-4" />
                                                         </Button>
