@@ -1,9 +1,9 @@
 'use client';
 
 import { useState, useMemo, type FC } from 'react';
-import { useFirebase, useCollection, useMemoFirebase, useUser } from '@/firebase';
-import { collection, query, doc, orderBy, updateDoc } from 'firebase/firestore';
-import { type Company, type UserProfile } from '@/lib/types';
+import { useFirebase, useCollection, useMemoFirebase, useUser, useDoc } from '@/firebase';
+import { collection, query, doc, orderBy, updateDoc, deleteField } from 'firebase/firestore';
+import { type Company, type CompanyApprover, type UserProfile } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -11,17 +11,17 @@ import { useToast } from '@/hooks/use-toast';
 import { ShieldCheck, Building2, UserPlus, X } from 'lucide-react';
 import { SkeletonTable } from '@/components/ui/skeleton-layouts';
 
-type ApprovalRole = 'coo' | 'finanzas' | 'ceo' | 'accionista';
+type ApprovalStep = 'coo' | 'finanzas' | 'ceo' | 'accionista';
 
-const STEP_CONFIG: { role: ApprovalRole; label: string; description: string; multi?: boolean }[] = [
-    { role: 'coo', label: 'COO', description: 'Aprueba solicitudes en primera instancia' },
-    { role: 'finanzas', label: 'Finanzas', description: 'Aprueba después del COO' },
-    { role: 'ceo', label: 'CEO', description: 'Aprueba después de Finanzas' },
-    { role: 'accionista', label: 'Accionista', description: 'Aprobación final (puede ser más de uno)', multi: true },
+const STEP_CONFIG: { step: ApprovalStep; label: string; description: string }[] = [
+    { step: 'coo', label: 'COO', description: 'Aprueba solicitudes en primera instancia' },
+    { step: 'finanzas', label: 'Finanzas', description: 'Aprueba después del COO' },
+    { step: 'ceo', label: 'CEO', description: 'Aprueba después de Finanzas' },
+    { step: 'accionista', label: 'Accionista', description: 'Aprobación final (puede ser más de uno)' },
 ];
 
-const roleBadgeColor = (role: ApprovalRole) => {
-    switch (role) {
+const roleBadgeColor = (step: ApprovalStep) => {
+    switch (step) {
         case 'coo':        return 'bg-purple-100 text-purple-800 border-purple-200';
         case 'finanzas':   return 'bg-blue-100 text-blue-800 border-blue-200';
         case 'ceo':        return 'bg-indigo-100 text-indigo-800 border-indigo-200';
@@ -35,14 +35,21 @@ export const ComprasRolesTab: FC = () => {
     const { user: currentUser } = useUser();
 
     const [selectedCompanyId, setSelectedCompanyId] = useState<string>('');
-    const [updating, setUpdating] = useState<string | null>(null);
+    const [updating, setUpdating] = useState(false);
 
+    // Load companies
     const companiesQuery = useMemoFirebase(() =>
         firestore ? query(collection(firestore, 'companies'), orderBy('name')) : null,
     [firestore]);
     const { data: companies, isLoading: companiesLoading } = useCollection<Company>(companiesQuery);
 
-    // Load ALL users (not filtered by company) so admin can assign anyone
+    // Load the selected company doc (for approvers field)
+    const companyDocRef = useMemoFirebase(() =>
+        firestore && selectedCompanyId ? doc(firestore, `companies/${selectedCompanyId}`) : null,
+    [firestore, selectedCompanyId]);
+    const { data: selectedCompany, isLoading: companyLoading } = useDoc<Company>(companyDocRef);
+
+    // Load ALL users for the dropdown
     const allUsersQuery = useMemoFirebase(() =>
         firestore && selectedCompanyId
             ? query(collection(firestore, 'users'), orderBy('name'))
@@ -50,76 +57,60 @@ export const ComprasRolesTab: FC = () => {
     [firestore, selectedCompanyId]);
     const { data: allUsers, isLoading: usersLoading } = useCollection<UserProfile>(allUsersQuery);
 
-    // Get the effective approval role — approvalRole field takes priority, fallback to role if it's an approval role
-    const getEffectiveApprovalRole = (u: UserProfile): ApprovalRole | null => {
-        if (u.approvalRole) return u.approvalRole;
-        if (u.role === 'coo' || u.role === 'finanzas' || u.role === 'ceo' || u.role === 'accionista') return u.role;
-        return null;
-    };
+    const approvers = selectedCompany?.approvers ?? {};
 
-    // Users currently assigned to each approval role FOR the selected company
-    const assignedByRole = useMemo(() => {
-        const map: Record<ApprovalRole, UserProfile[]> = { coo: [], finanzas: [], ceo: [], accionista: [] };
-        if (!allUsers) return map;
-        for (const u of allUsers) {
-            if (u.companyId === selectedCompanyId) {
-                const effectiveRole = getEffectiveApprovalRole(u);
-                if (effectiveRole) map[effectiveRole].push(u);
-            }
+    // Users already assigned to any step in this company
+    const assignedUids = useMemo(() => {
+        const uids = new Set<string>();
+        for (const list of Object.values(approvers)) {
+            if (Array.isArray(list)) list.forEach(a => uids.add(a.uid));
         }
-        return map;
-    }, [allUsers, selectedCompanyId]);
+        return uids;
+    }, [approvers]);
 
-    // All users not currently assigned to an approval role in this company
+    // Available users (not yet assigned to any step in this company)
     const availableUsers = useMemo(() => {
         if (!allUsers) return [];
-        const assignedUids = new Set(
-            Object.values(assignedByRole).flat().map(u => u.uid)
-        );
         return allUsers.filter(u => !assignedUids.has(u.uid));
-    }, [allUsers, assignedByRole]);
+    }, [allUsers, assignedUids]);
 
-    const assignRole = async (userUid: string, role: ApprovalRole) => {
+    const assignApprover = async (userUid: string, step: ApprovalStep) => {
         if (!firestore || !selectedCompanyId) return;
         const targetUser = allUsers?.find(u => u.uid === userUid);
         if (!targetUser) return;
-        setUpdating(userUid);
+        setUpdating(true);
         try {
-            const isBaseRole = targetUser.role === 'admin' || targetUser.role === 'operations' || targetUser.role === 'user' || targetUser.role === 'customer';
-            if (isBaseRole) {
-                // Keep their base role, set approvalRole separately
-                await updateDoc(doc(firestore, 'users', userUid), { approvalRole: role, companyId: selectedCompanyId });
-            } else {
-                // User already has an approval role as their main role — update both
-                await updateDoc(doc(firestore, 'users', userUid), { role, approvalRole: role, companyId: selectedCompanyId });
-            }
-            toast({ title: 'Rol asignado', description: `${targetUser.name} asignado como ${STEP_CONFIG.find(s => s.role === role)?.label}.` });
+            const newApprover: CompanyApprover = { uid: targetUser.uid, name: targetUser.name, email: targetUser.email };
+            const currentList = approvers[step] ?? [];
+            await updateDoc(doc(firestore, 'companies', selectedCompanyId), {
+                [`approvers.${step}`]: [...currentList, newApprover],
+            });
+            toast({ title: 'Aprobador asignado', description: `${targetUser.name} asignado como ${STEP_CONFIG.find(s => s.step === step)?.label}.` });
         } catch (error: unknown) {
             toast({ variant: 'destructive', title: 'Error', description: error instanceof Error ? error.message : 'Error desconocido' });
         } finally {
-            setUpdating(null);
+            setUpdating(false);
         }
     };
 
-    const removeRole = async (userUid: string) => {
-        if (!firestore) return;
-        const targetUser = allUsers?.find(u => u.uid === userUid);
-        if (!targetUser) return;
-        setUpdating(userUid);
+    const removeApprover = async (userUid: string, step: ApprovalStep) => {
+        if (!firestore || !selectedCompanyId) return;
+        const currentList = approvers[step] ?? [];
+        const updated = currentList.filter(a => a.uid !== userUid);
+        setUpdating(true);
         try {
-            const isApprovalMainRole = targetUser.role === 'coo' || targetUser.role === 'finanzas' || targetUser.role === 'ceo' || targetUser.role === 'accionista';
-            if (isApprovalMainRole) {
-                await updateDoc(doc(firestore, 'users', userUid), { approvalRole: null, role: 'user' });
-            } else {
-                await updateDoc(doc(firestore, 'users', userUid), { approvalRole: null });
-            }
-            toast({ title: 'Rol removido', description: `${targetUser.name} ya no tiene rol de aprobación.` });
+            await updateDoc(doc(firestore, 'companies', selectedCompanyId), {
+                [`approvers.${step}`]: updated.length > 0 ? updated : deleteField(),
+            });
+            toast({ title: 'Aprobador removido' });
         } catch (error: unknown) {
             toast({ variant: 'destructive', title: 'Error', description: error instanceof Error ? error.message : 'Error desconocido' });
         } finally {
-            setUpdating(null);
+            setUpdating(false);
         }
     };
+
+    const isLoading = usersLoading || companyLoading;
 
     return (
         <div className="space-y-6">
@@ -131,7 +122,8 @@ export const ComprasRolesTab: FC = () => {
                         Roles de Aprobación de Compras
                     </CardTitle>
                     <CardDescription>
-                        Asigne una persona a cada paso del flujo de aprobación: <span className="font-medium">COO → Finanzas → CEO → Accionista</span>.
+                        Asigne personas a cada paso del flujo de aprobación: <span className="font-medium">COO → Finanzas → CEO → Accionista</span>.
+                        <br />La misma persona puede ser asignada a múltiples empresas.
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -155,41 +147,41 @@ export const ComprasRolesTab: FC = () => {
                 </CardContent>
             </Card>
 
-            {/* Step cards with assignment */}
+            {/* Step cards */}
             {selectedCompanyId && (
-                usersLoading ? (
+                isLoading ? (
                     <SkeletonTable rows={4} cols={3} />
                 ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        {STEP_CONFIG.map((step, i) => {
-                            const assigned = assignedByRole[step.role];
+                        {STEP_CONFIG.map((config, i) => {
+                            const assigned = approvers[config.step] ?? [];
                             return (
-                                <Card key={step.role} className="rounded-xl shadow-card hover:shadow-card-hover transition-all duration-200">
+                                <Card key={config.step} className="rounded-xl shadow-card hover:shadow-card-hover transition-all duration-200">
                                     <CardHeader className="pb-3">
                                         <div className="flex items-center gap-2">
                                             <span className="text-xs font-bold text-muted-foreground">Paso {i + 1}</span>
-                                            <span className={`px-2 py-0.5 text-xs font-semibold rounded-full border ${roleBadgeColor(step.role)}`}>
-                                                {step.label}
+                                            <span className={`px-2 py-0.5 text-xs font-semibold rounded-full border ${roleBadgeColor(config.step)}`}>
+                                                {config.label}
                                             </span>
                                         </div>
-                                        <CardDescription className="text-xs">{step.description}</CardDescription>
+                                        <CardDescription className="text-xs">{config.description}</CardDescription>
                                     </CardHeader>
                                     <CardContent className="space-y-3">
-                                        {/* Currently assigned users */}
+                                        {/* Currently assigned */}
                                         {assigned.length > 0 && (
                                             <div className="space-y-2">
-                                                {assigned.map(u => (
-                                                    <div key={u.uid} className="flex items-center justify-between bg-muted/50 rounded-lg px-3 py-2">
+                                                {assigned.map(a => (
+                                                    <div key={a.uid} className="flex items-center justify-between bg-muted/50 rounded-lg px-3 py-2">
                                                         <div>
-                                                            <p className="text-sm font-medium">{u.name}</p>
-                                                            <p className="text-xs text-muted-foreground">{u.email}</p>
+                                                            <p className="text-sm font-medium">{a.name}</p>
+                                                            <p className="text-xs text-muted-foreground">{a.email}</p>
                                                         </div>
                                                         <Button
                                                             size="icon"
                                                             variant="ghost"
                                                             className="h-7 w-7 text-muted-foreground hover:text-destructive"
-                                                            onClick={() => removeRole(u.uid)}
-                                                            disabled={updating === u.uid}
+                                                            onClick={() => removeApprover(a.uid, config.step)}
+                                                            disabled={updating}
                                                         >
                                                             <X className="h-4 w-4" />
                                                         </Button>
@@ -198,12 +190,12 @@ export const ComprasRolesTab: FC = () => {
                                             </div>
                                         )}
 
-                                        {/* Add user selector — show if multi or if none assigned yet */}
-                                        {(step.multi || assigned.length === 0) && availableUsers.length > 0 && (
+                                        {/* Add user selector */}
+                                        {availableUsers.length > 0 && (
                                             <Select
                                                 value=""
-                                                onValueChange={(uid) => assignRole(uid, step.role)}
-                                                disabled={updating !== null}
+                                                onValueChange={(uid) => assignApprover(uid, config.step)}
+                                                disabled={updating}
                                             >
                                                 <SelectTrigger className="w-full">
                                                     <div className="flex items-center gap-2 text-muted-foreground">
@@ -215,12 +207,12 @@ export const ComprasRolesTab: FC = () => {
                                                 </SelectTrigger>
                                                 <SelectContent>
                                                     {availableUsers.map(u => {
-                                                        const companyName = companies?.find(c => c.id === u.companyId)?.name;
+                                                        const userCompany = companies?.find(c => c.id === u.companyId)?.name;
                                                         return (
                                                             <SelectItem key={u.uid} value={u.uid}>
                                                                 <div className="flex flex-col">
                                                                     <span>{u.name}</span>
-                                                                    <span className="text-xs text-muted-foreground">{u.email}{companyName ? ` · ${companyName}` : ''}</span>
+                                                                    <span className="text-xs text-muted-foreground">{u.email}{userCompany ? ` · ${userCompany}` : ''}</span>
                                                                 </div>
                                                             </SelectItem>
                                                         );
@@ -229,7 +221,6 @@ export const ComprasRolesTab: FC = () => {
                                             </Select>
                                         )}
 
-                                        {/* No available users message */}
                                         {assigned.length === 0 && availableUsers.length === 0 && (
                                             <p className="text-xs text-muted-foreground italic text-center py-2">
                                                 No hay usuarios disponibles para asignar.

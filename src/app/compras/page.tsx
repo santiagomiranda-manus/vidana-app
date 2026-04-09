@@ -70,10 +70,6 @@ export default function ComprasPage() {
   }, [user, userLoading, router]);
 
   const role = userProfile?.role ?? 'user';
-  const approvalRole = userProfile?.approvalRole ?? null;
-  const effectiveApprovalRole = approvalRole ?? (
-    ['coo', 'finanzas', 'ceo', 'accionista'].includes(role) ? role : null
-  );
   const isAdmin = role === 'admin';
 
   // Load all companies for admin selector
@@ -104,17 +100,36 @@ export default function ComprasPage() {
   // For admins: use selected company. For others: use their companyId.
   const companyId = isAdmin ? (selectedCompanyId ?? '') : (userProfile?.companyId ?? '');
   const selectedCompany = isAdmin ? allCompanies?.find(c => c.id === companyId) : null;
+
+  // Load company doc to check approvers
+  const companyDocRef = useMemoFirebase(
+    () => firestore && companyId ? doc(firestore, `companies/${companyId}`) : null,
+    [firestore, companyId]
+  );
+  const { data: companyDoc } = useDoc<Company>(companyDocRef);
+
+  // Determine user's approval step from the company's approvers map
+  const myApprovalStep = useMemo(() => {
+    if (!companyDoc?.approvers || !user) return null;
+    const uid = user.uid;
+    if (companyDoc.approvers.coo?.some(a => a.uid === uid)) return 'coo' as const;
+    if (companyDoc.approvers.finanzas?.some(a => a.uid === uid)) return 'finanzas' as const;
+    if (companyDoc.approvers.ceo?.some(a => a.uid === uid)) return 'ceo' as const;
+    if (companyDoc.approvers.accionista?.some(a => a.uid === uid)) return 'accionista' as const;
+    return null;
+  }, [companyDoc, user]);
+
   const isCreator = CREATOR_ROLES.includes(role);
-  const isApprover = effectiveApprovalRole ? APPROVER_ROLES.includes(effectiveApprovalRole) : false;
-  const isCeo = effectiveApprovalRole === 'ceo';
-  const isShareholder = effectiveApprovalRole === 'accionista';
-  const isFinance = effectiveApprovalRole === 'finanzas';
+  const isApprover = myApprovalStep ? APPROVER_ROLES.includes(myApprovalStep) : false;
+  const isCeo = myApprovalStep === 'ceo';
+  const isShareholder = myApprovalStep === 'accionista';
+  const isFinance = myApprovalStep === 'finanzas';
 
   const myPendingStatus: PurchaseRequestStatus | null =
-    effectiveApprovalRole === 'coo' ? 'pendiente_coo' :
-    effectiveApprovalRole === 'finanzas' ? 'pendiente_finanzas' :
-    effectiveApprovalRole === 'ceo' ? 'pendiente_ceo' :
-    effectiveApprovalRole === 'accionista' ? 'pendiente_accionistas' : null;
+    myApprovalStep === 'coo' ? 'pendiente_coo' :
+    myApprovalStep === 'finanzas' ? 'pendiente_finanzas' :
+    myApprovalStep === 'ceo' ? 'pendiente_ceo' :
+    myApprovalStep === 'accionista' ? 'pendiente_accionistas' : null;
 
   // Load users from the same company (for assignee selectors)
   const companyUsersQuery = useMemoFirebase(
@@ -173,8 +188,9 @@ export default function ComprasPage() {
       await addDoc(collection(firestore, `companies/${companyId}/purchaseRequests`), pr);
       toast({ title: status === 'borrador' ? 'Borrador guardado' : 'Solicitud enviada', description: data.title as string });
       setActiveTab('list');
-    } catch {
-      toast({ title: 'Error al guardar', variant: 'destructive' });
+    } catch (err) {
+      console.error('[compras] Error creating PR:', err);
+      toast({ title: 'Error al guardar', description: err instanceof Error ? err.message : 'Error desconocido', variant: 'destructive' });
     } finally {
       setSubmitting(false);
     }

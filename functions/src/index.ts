@@ -674,20 +674,12 @@ function buildProcurementEmailHtml(opts: {
 </html>`;
 }
 
-async function getUserEmailsByRole(db: ReturnType<typeof getFirestore>, companyId: string, role: string): Promise<{ email: string; name: string }[]> {
-  // Check both `role` and `approvalRole` fields — admins may have approvalRole set separately
-  const [byRole, byApprovalRole] = await Promise.all([
-    db.collection('users').where('companyId', '==', companyId).where('role', '==', role).get(),
-    db.collection('users').where('companyId', '==', companyId).where('approvalRole', '==', role).get(),
-  ]);
-  const seen = new Set<string>();
-  const results: { email: string; name: string }[] = [];
-  for (const d of [...byRole.docs, ...byApprovalRole.docs]) {
-    if (seen.has(d.id) || !d.data().email) continue;
-    seen.add(d.id);
-    results.push({ email: d.data().email as string, name: d.data().name as string });
-  }
-  return results;
+async function getApproversByStep(db: ReturnType<typeof getFirestore>, companyId: string, step: string): Promise<{ email: string; name: string; uid: string }[]> {
+  // Read approvers from the company document's approvers map
+  const companyDoc = await db.collection('companies').doc(companyId).get();
+  const approvers = companyDoc.data()?.approvers ?? {};
+  const list: { uid: string; email: string; name: string }[] = approvers[step] ?? [];
+  return list.filter(a => !!a.email);
 }
 
 async function sendBulkEmail(resend: InstanceType<typeof Resend>, recipients: { email: string; name: string }[], subject: string, html: string): Promise<void> {
@@ -732,7 +724,7 @@ export const onPurchaseRequestWrite = onDocumentWritten(
       </table>`;
 
     if (newStatus === 'pendiente_coo') {
-      const recipients = await getUserEmailsByRole(db, companyId, 'coo');
+      const recipients = await getApproversByStep(db, companyId, 'coo');
       if (recipients.length > 0) {
         const html = buildProcurementEmailHtml({
           subject: `Nueva solicitud de compra: ${prTitle}`,
@@ -743,7 +735,7 @@ export const onPurchaseRequestWrite = onDocumentWritten(
     }
 
     if (newStatus === 'pendiente_finanzas') {
-      const recipients = await getUserEmailsByRole(db, companyId, 'finanzas');
+      const recipients = await getApproversByStep(db, companyId, 'finanzas');
       if (recipients.length > 0) {
         const html = buildProcurementEmailHtml({
           subject: `Solicitud aprobada por COO — revisión de Finanzas: ${prTitle}`,
@@ -754,7 +746,7 @@ export const onPurchaseRequestWrite = onDocumentWritten(
     }
 
     if (newStatus === 'pendiente_ceo') {
-      const recipients = await getUserEmailsByRole(db, companyId, 'ceo');
+      const recipients = await getApproversByStep(db, companyId, 'ceo');
       if (recipients.length > 0) {
         const html = buildProcurementEmailHtml({
           subject: `Solicitud pendiente de tu aprobación (CEO): ${prTitle}`,
@@ -765,26 +757,17 @@ export const onPurchaseRequestWrite = onDocumentWritten(
     }
 
     if (newStatus === 'pendiente_accionistas') {
-      // Query shareholders by both role and approvalRole fields
-      const [byRole, byApprovalRole] = await Promise.all([
-        db.collection('users').where('companyId', '==', companyId).where('role', '==', 'accionista').get(),
-        db.collection('users').where('companyId', '==', companyId).where('approvalRole', '==', 'accionista').get(),
-      ]);
-      const seen = new Set<string>();
-      const shareholderDocs: FirebaseFirestore.QueryDocumentSnapshot[] = [];
-      for (const d of [...byRole.docs, ...byApprovalRole.docs]) {
-        if (!seen.has(d.id)) { seen.add(d.id); shareholderDocs.push(d); }
-      }
+      // Read shareholders from company approvers map
+      const shareholders = await getApproversByStep(db, companyId, 'accionista');
 
-      if (shareholderDocs.length > 0) {
+      if (shareholders.length > 0) {
         // Seed shareholderApprovals with all shareholders set to pending
         const approvalSeeds: Record<string, { name: string; approved: boolean; approvedAt: null }> = {};
         const emailRecipients: { email: string; name: string }[] = [];
 
-        for (const d of shareholderDocs) {
-          const data = d.data();
-          approvalSeeds[d.id] = { name: data.name as string, approved: false, approvedAt: null };
-          if (data.email) emailRecipients.push({ email: data.email as string, name: data.name as string });
+        for (const s of shareholders) {
+          approvalSeeds[s.uid] = { name: s.name, approved: false, approvedAt: null };
+          emailRecipients.push({ email: s.email, name: s.name });
         }
 
         // Update the document with seeded approvals (only if the map is currently empty)
@@ -828,10 +811,10 @@ export const onPurchaseRequestWrite = onDocumentWritten(
 
     if (newStatus === 'aprobado') {
       const [cooUsers, finanzasUsers, ceoUsers, accionistaUsers] = await Promise.all([
-        getUserEmailsByRole(db, companyId, 'coo'),
-        getUserEmailsByRole(db, companyId, 'finanzas'),
-        getUserEmailsByRole(db, companyId, 'ceo'),
-        getUserEmailsByRole(db, companyId, 'accionista'),
+        getApproversByStep(db, companyId, 'coo'),
+        getApproversByStep(db, companyId, 'finanzas'),
+        getApproversByStep(db, companyId, 'ceo'),
+        getApproversByStep(db, companyId, 'accionista'),
       ]);
       const creatorDoc = await db.collection('users').doc(after.createdBy).get();
       const creatorRecipient = creatorDoc.exists ? [{ email: creatorDoc.data()!.email as string, name: creatorDoc.data()!.name as string }] : [];
@@ -862,7 +845,7 @@ export const onPurchaseRequestWrite = onDocumentWritten(
         const creatorDoc = await db.collection('users').doc(after.createdBy).get();
         if (creatorDoc.exists) recipients = [{ email: creatorDoc.data()!.email as string, name: creatorDoc.data()!.name as string }];
       } else if (prevRole) {
-        recipients = await getUserEmailsByRole(db, companyId, prevRole);
+        recipients = await getApproversByStep(db, companyId, prevRole);
       }
 
       if (recipients.length > 0) {
@@ -931,7 +914,7 @@ export const sendPurchaseReminders = onSchedule(
           const docs = await Promise.all(pendingUids.map(uid => db.collection('users').doc(uid).get()));
           recipients = docs.filter(d => d.exists).map(d => ({ email: d.data()!.email as string, name: d.data()!.name as string })).filter(u => !!u.email);
         } else {
-          recipients = await getUserEmailsByRole(db, companyId, targetRole);
+          recipients = await getApproversByStep(db, companyId, targetRole);
         }
 
         if (recipients.length === 0) continue;

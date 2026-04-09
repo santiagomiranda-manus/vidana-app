@@ -5,6 +5,12 @@ export type OperatingHour = {
   close: string;  // "17:30" (24h format)
 };
 
+export interface CompanyApprover {
+  uid: string;
+  name: string;
+  email: string;
+}
+
 export type Company = {
   id: string;
   name: string;
@@ -13,6 +19,13 @@ export type Company = {
   dailyTarget?: number;
   targetDays?: number[];        // day-of-week indices when dailyTarget applies (0=Sun … 6=Sat). Default [1,2,3,4] = Mon–Thu.
   billingNote?: string;
+  // Purchase order approval assignments (per-company, allows same user across companies)
+  approvers?: {
+    coo?: CompanyApprover[];
+    finanzas?: CompanyApprover[];
+    ceo?: CompanyApprover[];
+    accionista?: CompanyApprover[];
+  };
   // Predictive restocking
   stockLookbackDays?: number;   // default 30 — how many days of movements to analyse
   restockLeadDays?: number;     // default 7  — pre-fill PO for anything running out within N days
