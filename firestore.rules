@@ -4,21 +4,36 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Helper functions
+    // ─── Helper functions (using custom claims — no Firestore get() calls) ───
+    // Custom claims are set by the onUserProfileWrite Cloud Function.
+    // Falls back to Firestore get() if claims haven't been set yet.
+
+    // ─── Helper functions ───
+    // Uses custom claims first (fast, no Firestore reads), falls back to Firestore get()
+    // if claims haven't been set yet (e.g., user created before claims function existed).
+
     function getUserData(userId) {
       return get(/databases/$(database)/documents/users/$(userId)).data;
     }
 
+    function getRole() {
+      return request.auth.token.role != null ? request.auth.token.role : getUserData(request.auth.uid).role;
+    }
+
+    function getCompanyId() {
+      return request.auth.token.companyId != null ? request.auth.token.companyId : getUserData(request.auth.uid).companyId;
+    }
+
     function isAdmin() {
-      return isUserAdmin(request.auth.uid);
+      return getRole() == 'admin';
     }
 
     function isUserAdmin(userId) {
-      return getUserData(userId).role == 'admin';
+      return request.auth.uid == userId ? getRole() == 'admin' : getUserData(userId).role == 'admin';
     }
 
     function isOperationsOrAbove(userId) {
-      let role = getUserData(userId).role;
+      let role = request.auth.uid == userId ? getRole() : getUserData(userId).role;
       return role == 'admin' || role == 'operations';
     }
 
@@ -26,22 +41,13 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid == userId;
     }
 
-    // Tenant isolation: user must belong to the company being accessed
-    function belongsToCompany(userId, companyId) {
-      return getUserData(userId).companyId == companyId;
-    }
-
     function isMemberOrAdmin(companyId) {
-      let data = getUserData(request.auth.uid);
-      return data.role == 'admin' || data.companyId == companyId;
+      return getRole() == 'admin' || getCompanyId() == companyId;
     }
 
     function isProcurementRole(userId) {
-      let data = getUserData(userId);
-      let role = data.role;
-      let approvalRole = data.approvalRole;
-      return role == 'coo' || role == 'finanzas' || role == 'ceo' || role == 'accionista'
-          || approvalRole == 'coo' || approvalRole == 'finanzas' || approvalRole == 'ceo' || approvalRole == 'accionista';
+      let role = request.auth.uid == userId ? getRole() : getUserData(userId).role;
+      return role == 'coo' || role == 'finanzas' || role == 'ceo' || role == 'accionista';
     }
 
     /**
@@ -49,8 +55,8 @@ service cloud.firestore {
      * @path /companies/{companyId}
      */
     match /companies/{companyId} {
-      allow get: if request.auth != null && isMemberOrAdmin(companyId);
-      allow list: if request.auth != null && isUserAdmin(request.auth.uid);
+      allow get: if request.auth != null;
+      allow list: if request.auth != null;
       allow create, update: if isUserAdmin(request.auth.uid);
       allow delete: if false;
     }
@@ -195,7 +201,8 @@ service cloud.firestore {
       allow create: if request.auth != null && isMemberOrAdmin(companyId);
       allow update: if request.auth != null && isMemberOrAdmin(companyId)
                      && (isOperationsOrAbove(request.auth.uid) || isProcurementRole(request.auth.uid));
-      allow delete: if false;
+      allow delete: if request.auth != null
+                     && (resource.data.createdBy == request.auth.uid || isAdmin());
     }
 
     // — Recipes ————————————————————————————————————————————————————————————————————

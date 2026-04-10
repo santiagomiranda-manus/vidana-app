@@ -20,6 +20,48 @@ function escapeHtml(text: string): string {
 
 const resendApiKey = defineSecret('RESEND_API_KEY');
 
+// ─── Sync user role & companyId to Firebase Auth custom claims ────────────────
+// This eliminates the need for get() calls in Firestore security rules,
+// preventing intermittent "permission denied" errors from concurrent queries.
+
+export const onUserProfileWrite = onDocumentWritten(
+  { document: 'users/{userId}' },
+  async (event) => {
+    const userId = event.params.userId;
+    const before = event.data?.before?.data();
+    const after = event.data?.after?.data();
+
+    // Skip if only _claimsUpdatedAt changed (prevents infinite loop)
+    if (before && after) {
+      const { _claimsUpdatedAt: _a, ...beforeRest } = before;
+      const { _claimsUpdatedAt: _b, ...afterRest } = after;
+      if (JSON.stringify(beforeRest) === JSON.stringify(afterRest)) return;
+    }
+
+    if (!after) {
+      // User deleted — clear claims
+      await getAuth().setCustomUserClaims(userId, {});
+      console.log(`[claims] Cleared claims for deleted user ${userId}`);
+      return;
+    }
+
+    const claims: Record<string, string> = {};
+    if (after.role) claims.role = after.role;
+    if (after.companyId) claims.companyId = after.companyId;
+
+    try {
+      await getAuth().setCustomUserClaims(userId, claims);
+      // Write a timestamp so the client knows to refresh its token
+      await getFirestore().collection('users').doc(userId).update({
+        _claimsUpdatedAt: FieldValue.serverTimestamp(),
+      });
+      console.log(`[claims] Set claims for ${userId}:`, claims);
+    } catch (err) {
+      console.error(`[claims] Failed to set claims for ${userId}:`, err);
+    }
+  }
+);
+
 interface SendInvoiceEmailData {
   companyId: string;
   companyName: string;
