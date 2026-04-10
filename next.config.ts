@@ -62,10 +62,10 @@ const nextConfig: NextConfig = {
             key: 'Content-Security-Policy',
             value: [
               "default-src 'self'",
-              "script-src 'self' 'unsafe-inline' *.firebaseapp.com *.googleapis.com",
+              "script-src 'self' 'unsafe-inline' 'unsafe-eval' *.firebaseapp.com *.googleapis.com",
               "style-src 'self' 'unsafe-inline'",
-              "img-src 'self' data: blob: images.unsplash.com picsum.photos placehold.co firebasestorage.googleapis.com",
-              "connect-src 'self' *.firebaseio.com *.googleapis.com *.cloudfunctions.net *.run.app",
+              "img-src 'self' data: blob: images.unsplash.com picsum.photos placehold.co *.firebasestorage.app firebasestorage.googleapis.com",
+              "connect-src 'self' *.firebaseio.com *.googleapis.com *.cloudfunctions.net *.run.app wss://*.firebaseio.com *.vidana.com.mx",
               "font-src 'self' fonts.gstatic.com",
               "frame-src *.firebaseapp.com",
             ].join('; '),
