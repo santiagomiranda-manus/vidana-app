@@ -677,20 +677,33 @@ function buildProcurementEmailHtml(opts: {
 async function getApproversByStep(db: ReturnType<typeof getFirestore>, companyId: string, step: string): Promise<{ email: string; name: string; uid: string }[]> {
   // Read approvers from the company document's approvers map
   const companyDoc = await db.collection('companies').doc(companyId).get();
+  if (!companyDoc.exists) {
+    console.error(`[procurement] Company doc ${companyId} does not exist!`);
+    return [];
+  }
   const approvers = companyDoc.data()?.approvers ?? {};
+  console.log(`[procurement] Company ${companyId} approvers keys:`, Object.keys(approvers));
   const list: { uid: string; email: string; name: string }[] = approvers[step] ?? [];
   return list.filter(a => !!a.email);
 }
 
 async function sendBulkEmail(resend: InstanceType<typeof Resend>, recipients: { email: string; name: string }[], subject: string, html: string): Promise<void> {
-  await Promise.all(recipients.map(r =>
+  console.log(`[procurement] Sending "${subject}" to ${recipients.map(r => r.email).join(', ')}`);
+  const results = await Promise.all(recipients.map(r =>
     resend.emails.send({
       from: 'Vidana Compras <compras@vidana.com.mx>',
       to: [r.email],
       subject,
       html,
-    }).catch(err => console.error(`[procurement email] Failed to send to ${r.email}:`, err))
+    }).then(res => {
+      console.log(`[procurement] ✓ Email sent to ${r.email}:`, JSON.stringify(res));
+      return res;
+    }).catch(err => {
+      console.error(`[procurement] ✗ Failed to send to ${r.email}:`, err);
+      return null;
+    })
   ));
+  console.log(`[procurement] Bulk send complete: ${results.filter(r => r !== null).length}/${recipients.length} succeeded`);
 }
 
 export const onPurchaseRequestWrite = onDocumentWritten(
@@ -698,13 +711,15 @@ export const onPurchaseRequestWrite = onDocumentWritten(
   async (event) => {
     const before = event.data?.before?.data();
     const after = event.data?.after?.data();
-    if (!after) return; // deletion — ignore
-    if (before?.status === after.status) return; // no status change — ignore
+    if (!after) { console.log('[procurement] Document deleted, ignoring'); return; }
+    if (before?.status === after.status) { console.log('[procurement] No status change, ignoring'); return; }
 
     const companyId = event.params.companyId;
+    const prId = event.params.prId;
     const db = getFirestore();
     const resend = new Resend(resendApiKey.value());
     const newStatus: string = after.status;
+    console.log(`[procurement] PR ${prId} status changed: ${before?.status ?? 'NEW'} → ${newStatus} (company: ${companyId})`);
     const prTitle: string = escapeHtml(after.title ?? 'Solicitud');
     const prAmount: string = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 }).format(after.totalAmount ?? 0);
     const requesterName: string = escapeHtml(after.createdByName ?? '');
@@ -725,12 +740,16 @@ export const onPurchaseRequestWrite = onDocumentWritten(
 
     if (newStatus === 'pendiente_coo') {
       const recipients = await getApproversByStep(db, companyId, 'coo');
+      console.log(`[procurement] pendiente_coo: found ${recipients.length} COO approvers`, recipients.map(r => r.email));
       if (recipients.length > 0) {
         const html = buildProcurementEmailHtml({
           subject: `Nueva solicitud de compra: ${prTitle}`,
           bodyHtml: `${bodyBase}<p style="font-size:14px;color:#374151;margin-top:16px;">Se requiere tu aprobación como COO para continuar el proceso.</p>`,
         });
         await sendBulkEmail(resend, recipients, `Nueva solicitud de compra: ${after.title ?? ''}`, html);
+        console.log(`[procurement] Email sent to COO approvers`);
+      } else {
+        console.warn(`[procurement] WARNING: No COO approvers configured for company ${companyId}. Email NOT sent.`);
       }
     }
 

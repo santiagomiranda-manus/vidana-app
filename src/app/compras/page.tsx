@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useFirebase, useCollection, useMemoFirebase, useUser, useDoc } from '@/firebase';
 import {
   collection, query, orderBy, doc, where,
-  addDoc, updateDoc, arrayUnion,
+  addDoc, updateDoc, arrayUnion, deleteDoc,
 } from 'firebase/firestore';
 import { startOfMonth } from 'date-fns';
 import { toZonedTime } from 'date-fns-tz';
@@ -14,7 +14,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { Loader2, Plus, FileCheck, ClipboardList, PenLine, Building, ChevronDown } from 'lucide-react';
+import { Loader2, Plus, FileCheck, ClipboardList, PenLine, Building, ChevronDown, Trash2 } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useToast } from '@/hooks/use-toast';
@@ -295,6 +295,18 @@ export default function ComprasPage() {
     });
   };
 
+  const handleDelete = async (pr: PurchaseRequest) => {
+    if (!firestore || !companyId) return;
+    if (!confirm(`¿Eliminar "${pr.title}"? Esta acción no se puede deshacer.`)) return;
+    try {
+      await deleteDoc(doc(firestore, `companies/${companyId}/purchaseRequests/${pr.id}`));
+      toast({ title: 'Solicitud eliminada', description: pr.title });
+      if (detailPr?.id === pr.id) setDetailPr(null);
+    } catch {
+      toast({ title: 'Error al eliminar', variant: 'destructive' });
+    }
+  };
+
   if (isLoading) {
     return (
       <AppShell>
@@ -442,6 +454,16 @@ export default function ComprasPage() {
                             onClick={e => { e.stopPropagation(); setEditingPr(pr); setActiveTab('new'); }}
                           >
                             <PenLine className="h-3.5 w-3.5 mr-1" /> Editar
+                          </Button>
+                        )}
+                        {(pr.status === 'borrador' || pr.status === 'pendiente_coo' || pr.createdBy === user?.uid) && pr.status !== 'aprobado' && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                            onClick={e => { e.stopPropagation(); handleDelete(pr); }}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
                           </Button>
                         )}
                       </div>
