@@ -34,42 +34,39 @@ const nextConfig: NextConfig = {
     ],
   },
   async headers() {
+    const securityHeaders = [
+      { key: 'X-Content-Type-Options', value: 'nosniff' },
+      { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+      { key: 'X-DNS-Prefetch-Control', value: 'on' },
+      { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
+    ];
+
+    const cspValue = [
+      "default-src 'self'",
+      "script-src 'self' 'unsafe-inline' 'unsafe-eval' *.firebaseapp.com *.googleapis.com apis.google.com",
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data: blob: images.unsplash.com picsum.photos placehold.co *.firebasestorage.app firebasestorage.googleapis.com *.googleusercontent.com",
+      "connect-src 'self' *.firebaseio.com *.googleapis.com *.cloudfunctions.net *.run.app wss://*.firebaseio.com *.vidana.com.mx",
+      "font-src 'self' fonts.gstatic.com",
+      "frame-src *.firebaseapp.com accounts.google.com",
+    ].join('; ');
+
     return [
+      // HTML pages: full security headers + CSP
       {
-        source: '/(.*)',
+        source: '/((?!.*\\.).*)',  // matches paths WITHOUT a file extension (pages, not assets)
         headers: [
-          {
-            key: 'X-Content-Type-Options',
-            value: 'nosniff',
-          },
-          {
-            key: 'X-Frame-Options',
-            value: 'DENY',
-          },
-          {
-            key: 'Referrer-Policy',
-            value: 'strict-origin-when-cross-origin',
-          },
-          {
-            key: 'X-DNS-Prefetch-Control',
-            value: 'on',
-          },
-          {
-            key: 'Permissions-Policy',
-            value: 'camera=(), microphone=(), geolocation=()',
-          },
-          {
-            key: 'Content-Security-Policy',
-            value: [
-              "default-src 'self'",
-              "script-src 'self' 'unsafe-inline' 'unsafe-eval' *.firebaseapp.com *.googleapis.com apis.google.com",
-              "style-src 'self' 'unsafe-inline'",
-              "img-src 'self' data: blob: images.unsplash.com picsum.photos placehold.co *.firebasestorage.app firebasestorage.googleapis.com *.googleusercontent.com",
-              "connect-src 'self' *.firebaseio.com *.googleapis.com *.cloudfunctions.net *.run.app wss://*.firebaseio.com *.vidana.com.mx",
-              "font-src 'self' fonts.gstatic.com",
-              "frame-src *.firebaseapp.com accounts.google.com",
-            ].join('; '),
-          },
+          ...securityHeaders,
+          { key: 'X-Frame-Options', value: 'DENY' },
+          { key: 'Content-Security-Policy', value: cspValue },
+        ],
+      },
+      // API routes
+      {
+        source: '/api/:path*',
+        headers: [
+          ...securityHeaders,
+          { key: 'Content-Security-Policy', value: cspValue },
         ],
       },
     ];
