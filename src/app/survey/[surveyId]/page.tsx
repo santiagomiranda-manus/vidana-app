@@ -81,21 +81,28 @@ export default function PublicSurveyPage() {
         const surveyData = { id: snap.id, ...snap.data() } as Survey;
         setSurvey(surveyData);
 
-        // Check device fingerprint for duplicate
-        const fp = await generateDeviceFingerprint(surveyId);
-        const dupeQuery = query(
-          collection(firestore, `surveys/${surveyId}/responses`),
-          where('deviceFingerprint', '==', fp),
-          limit(1)
-        );
-        const dupeSnap = await getDocs(dupeQuery);
-        if (!dupeSnap.empty) {
-          setAlreadySubmitted(true);
+        // Check device fingerprint for duplicate (non-blocking — index may not exist)
+        let isDupe = false;
+        try {
+          const fp = await generateDeviceFingerprint(surveyId);
+          const dupeQuery = query(
+            collection(firestore, `surveys/${surveyId}/responses`),
+            where('deviceFingerprint', '==', fp),
+            limit(1)
+          );
+          const dupeSnap = await getDocs(dupeQuery);
+          if (!dupeSnap.empty) {
+            isDupe = true;
+            setAlreadySubmitted(true);
+          }
+        } catch {
+          // Index may not exist yet or permissions issue — allow survey to load
+          console.warn('[survey] Fingerprint check failed, allowing access');
         }
 
         // Restore draft answers
         const draft = loadDraft(surveyId);
-        if (draft && !dupeSnap.empty === false) {
+        if (draft && !isDupe) {
           setAnswers(draft);
         }
       } catch {
