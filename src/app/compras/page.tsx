@@ -18,7 +18,7 @@ import { Loader2, Plus, FileCheck, ClipboardList, PenLine, Building, ChevronDown
 import { formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useToast } from '@/hooks/use-toast';
-import { APP_TIMEZONE } from '@/lib/constants';
+import { APP_TIMEZONE, isAdminRole } from '@/lib/constants';
 import type {
   Company, UserProfile, PurchaseRequest, PurchaseRequestComment, PurchaseRequestStatus,
 } from '@/lib/types';
@@ -70,7 +70,7 @@ export default function ComprasPage() {
   }, [user, userLoading, router]);
 
   const role = userProfile?.role ?? 'user';
-  const isAdmin = role === 'admin';
+  const isAdmin = isAdminRole(role);
 
   // Load all companies for admin selector
   const allCompaniesQuery = useMemoFirebase(

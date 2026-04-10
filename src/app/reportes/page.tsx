@@ -22,7 +22,7 @@ import { Button } from '@/components/ui/button';
 import { format, getDaysInMonth, startOfMonth, subMonths, eachDayOfInterval, getDay } from 'date-fns';
 import { toZonedTime, formatInTimeZone } from 'date-fns-tz';
 import { es } from 'date-fns/locale';
-import { APP_TIMEZONE } from '@/lib/constants';
+import { APP_TIMEZONE, isAdminRole } from '@/lib/constants';
 import {
   BarChart,
   ComposedChart,
@@ -128,7 +128,7 @@ export default function ReportesPage() {
     [firestore, user]
   );
   const { data: userProfile, isLoading: profileLoading } = useDoc<UserProfile>(userProfileRef);
-  const isAdmin = userProfile?.role === 'admin';
+  const isAdmin = isAdminRole(userProfile?.role);
 
   const companiesRef = useMemoFirebase(
     () => (firestore ? query(collection(firestore, 'companies')) : null),
@@ -338,7 +338,7 @@ export default function ReportesPage() {
   }
 
   // ── Guard: admin only ──────────────────────────────────────────────────────
-  if (!user || userProfile?.role !== 'admin') {
+  if (!user || !isAdminRole(userProfile?.role)) {
     return (
       <AppShell>
         <div className="flex h-full w-full items-center justify-center">

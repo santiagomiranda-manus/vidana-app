@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useFirebase, useCollection, useMemoFirebase, useUser, useDoc } from '@/firebase';
 import { collection, query, doc, orderBy, addDoc, updateDoc, onSnapshot } from 'firebase/firestore';
 import { type Company, type UserProfile, type RfidDevice } from '@/lib/types';
+import { isAdminRole } from '@/lib/constants';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -61,7 +62,7 @@ export default function ConfiguracionPage() {
         );
     }
 
-    if (userProfile?.role !== 'admin') {
+    if (!isAdminRole(userProfile?.role)) {
          return (
             <AppShell>
                 <div className="flex h-screen w-full items-center justify-center bg-gray-100 dark:bg-gray-900">

@@ -32,7 +32,7 @@ import { StaggerChildren, StaggerItem } from '@/components/ui/stagger-children';
 import { useToast } from '@/hooks/use-toast';
 import { format, subMonths, eachDayOfInterval, getDay } from 'date-fns';
 import { toZonedTime, formatInTimeZone } from 'date-fns-tz';
-import { APP_TIMEZONE } from '@/lib/constants';
+import { APP_TIMEZONE, isAdminRole } from '@/lib/constants';
 import { es } from 'date-fns/locale';
 import { generateInvoicePDF, generateInvoiceExcel, downloadBlob, blobToBase64 } from '@/lib/billing-generators';
 import { formatFirestoreError } from '@/lib/firestore-errors';
@@ -274,7 +274,7 @@ export default function FacturacionPage() {
     );
   }
 
-  if (!user || userProfile?.role !== 'admin') {
+  if (!user || !isAdminRole(userProfile?.role)) {
     return (
       <AppShell>
         <div className="flex h-screen w-full items-center justify-center bg-gray-100 dark:bg-gray-900">

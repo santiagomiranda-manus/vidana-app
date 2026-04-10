@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { useFirebase, useCollection, useMemoFirebase, useUser, useDoc } from '@/firebase';
 import { collection, query, orderBy, doc } from 'firebase/firestore';
+import { isAdminRole } from '@/lib/constants';
 import {
   type Ingredient, type StockMovement, type Supplier,
   type PurchaseOrder, type UserProfile, type Company,
@@ -66,7 +67,7 @@ export default function InventarioPage() {
   useEffect(() => {
     if (!selectedCompanyId && companies && companies.length > 0) {
       // Non-admin users should default to their assigned company
-      if (userProfile?.companyId && userProfile.role !== 'admin') {
+      if (userProfile?.companyId && !isAdminRole(userProfile.role)) {
         setSelectedCompanyId(userProfile.companyId);
         return;
       }

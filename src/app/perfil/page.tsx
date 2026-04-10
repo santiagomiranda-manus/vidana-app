@@ -275,7 +275,7 @@ export default function PerfilPage() {
                 {userProfile?.name}
               </h2>
               <span className="inline-block mt-1 text-xs font-medium px-2 py-0.5 rounded-full bg-primary/10 text-primary">
-                {userProfile?.role === 'admin' ? 'Administrador' : 'Usuario'}
+                {userProfile?.role === 'admin' ? 'Administrador' : userProfile?.role === 'operations' ? 'Operaciones' : userProfile?.role === 'coo' ? 'COO' : userProfile?.role === 'finanzas' ? 'Finanzas' : userProfile?.role === 'ceo' ? 'CEO' : userProfile?.role === 'accionista' ? 'Accionista' : 'Usuario'}
               </span>
               {userProfile?.photoURL && (
                 <button
@@ -327,7 +327,7 @@ export default function PerfilPage() {
               <div className="space-y-1.5">
                 <Label>Rol</Label>
                 <div className="flex items-center h-9 px-3 rounded-md border bg-muted text-sm text-muted-foreground">
-                  {userProfile?.role === 'admin' ? 'Administrador' : 'Usuario'}
+                  {userProfile?.role === 'admin' ? 'Administrador' : userProfile?.role === 'operations' ? 'Operaciones' : userProfile?.role === 'coo' ? 'COO' : userProfile?.role === 'finanzas' ? 'Finanzas' : userProfile?.role === 'ceo' ? 'CEO' : userProfile?.role === 'accionista' ? 'Accionista' : 'Usuario'}
                 </div>
               </div>
 

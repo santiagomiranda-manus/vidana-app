@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useFirebase, useCollection, useMemoFirebase, useUser, useDoc } from '@/firebase';
 import { doc, collection, query, where, orderBy, addDoc, updateDoc, deleteField, doc as firestoreDoc } from 'firebase/firestore';
 import { type UserProfile, type Employee, type Company, type Bonus } from '@/lib/types';
+import { isAdminRole } from '@/lib/constants';
 import { AppShell, PageHeader } from '@/components/layout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -36,7 +37,7 @@ export default function EmpleadosPage() {
     [firestore, user]
   );
   const { data: userProfile, isLoading: profileLoading } = useDoc<UserProfile>(userProfileRef);
-  const isAdmin = userProfile?.role === 'admin';
+  const isAdmin = isAdminRole(userProfile?.role);
 
   // Companies
   const companiesRef = useMemoFirebase(
@@ -50,7 +51,7 @@ export default function EmpleadosPage() {
   useEffect(() => {
     if (!selectedCompanyId && companies && companies.length > 0) {
       // Non-admin users should default to their assigned company
-      if (userProfile?.companyId && userProfile.role !== 'admin') {
+      if (userProfile?.companyId && !isAdminRole(userProfile.role)) {
         setSelectedCompanyId(userProfile.companyId);
         return;
       }

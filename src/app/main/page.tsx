@@ -7,7 +7,7 @@ import { startOfMonth } from 'date-fns';
 import { useFirebase, useCollection, useDoc, useMemoFirebase, useUser } from '@/firebase';
 import { collection, query, where, orderBy, doc } from 'firebase/firestore';
 import { toZonedTime } from 'date-fns-tz';
-import { APP_TIMEZONE } from '@/lib/constants';
+import { APP_TIMEZONE, isAdminRole } from '@/lib/constants';
 
 import { type Company, type Employee, type Consumption, type UserProfile } from '@/lib/types';
 import { getTodayInMexicoCity } from '@/lib/utils';
@@ -95,7 +95,7 @@ export default function MainPage() {
   useEffect(() => {
     if (!selectedCompanyId && allCompanies && allCompanies.length > 0) {
       // Non-admin users should default to their assigned company
-      if (userProfile?.companyId && userProfile.role !== 'admin') {
+      if (userProfile?.companyId && !isAdminRole(userProfile.role)) {
         setSelectedCompanyId(userProfile.companyId);
         return;
       }

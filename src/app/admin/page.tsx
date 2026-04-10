@@ -9,7 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { format, startOfMonth, subMonths, endOfMonth, addMonths } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { toZonedTime } from 'date-fns-tz';
-import { APP_TIMEZONE } from '@/lib/constants';
+import { APP_TIMEZONE, isAdminRole } from '@/lib/constants';
 import { DollarSign, Utensils, ShieldAlert } from 'lucide-react';
 import { AppShell, PageHeader } from '@/components/layout';
 import { KpiCard } from '@/components/ui/kpi-card';
@@ -138,7 +138,7 @@ export default function AdminDashboardPage() {
     );
   }
 
-  if (!user || userProfile?.role !== 'admin') {
+  if (!user || !isAdminRole(userProfile?.role)) {
     return (
       <AppShell>
         <div className="flex h-full items-center justify-center p-8">

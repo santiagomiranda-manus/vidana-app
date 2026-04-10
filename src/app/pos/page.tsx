@@ -6,6 +6,7 @@ import { useFirebase, useMemoFirebase, useUser, useCollection, useDoc } from '@/
 import { collection, query, orderBy, where, doc } from 'firebase/firestore';
 import { addDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 import { type Company, type Employee, type MenuItem, type OrderItem, type Consumption, type UserProfile } from '@/lib/types';
+import { isAdminRole } from '@/lib/constants';
 import { AppShell, PageHeader } from '@/components/layout';
 import { Loader2, Calculator } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -108,7 +109,7 @@ const PosDashboard: FC = () => {
     [firestore, user]
   );
   const { data: userProfile } = useDoc<UserProfile>(userProfileRef);
-  const isAdmin = userProfile?.role === 'admin';
+  const isAdmin = isAdminRole(userProfile?.role);
 
   // ── Order state ───────────────────────────────────────────────────
   const [order, setOrder] = useState<OrderItem[]>([]);

@@ -9,8 +9,8 @@ import { ShieldAlert, Home, Loader2 } from 'lucide-react';
 type UserRole = 'admin' | 'operations' | 'user' | 'customer' | 'coo' | 'finanzas' | 'ceo' | 'accionista';
 
 const ROLE_LEVEL: Record<UserRole, number> = {
-  admin: 3, operations: 2, user: 1, customer: 0,
-  coo: 2, finanzas: 2, ceo: 3, accionista: 1,
+  admin: 3, coo: 3, finanzas: 3, ceo: 3, accionista: 3,
+  operations: 2, user: 1, customer: 0,
 };
 
 interface PageLoadGuardProps {

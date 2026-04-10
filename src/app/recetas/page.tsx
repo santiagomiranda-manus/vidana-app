@@ -25,7 +25,7 @@ import {
 import { useToast } from '@/hooks/use-toast';
 import { startOfWeek } from 'date-fns';
 import { toZonedTime, format as formatTZ } from 'date-fns-tz';
-import { APP_TIMEZONE } from '@/lib/constants';
+import { APP_TIMEZONE, isAdminRole } from '@/lib/constants';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -151,7 +151,7 @@ export default function RecetasPage() {
   useEffect(() => {
     if (!selectedCompanyId && companies && companies.length > 0) {
       // Non-admin users should default to their assigned company
-      if (userProfile?.companyId && userProfile.role !== 'admin') {
+      if (userProfile?.companyId && !isAdminRole(userProfile.role)) {
         setSelectedCompanyId(userProfile.companyId);
         return;
       }
@@ -278,7 +278,7 @@ export default function RecetasPage() {
     return null;
   }
 
-  if (!user || (userProfile?.role !== 'admin' && userProfile?.role !== 'operations')) {
+  if (!user || (!isAdminRole(userProfile?.role) && userProfile?.role !== 'operations')) {
     return (
       <AppShell>
         <div className="flex h-full w-full items-center justify-center">

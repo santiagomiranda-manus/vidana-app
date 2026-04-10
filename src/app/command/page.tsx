@@ -25,7 +25,7 @@ import { Loader2, ChefHat, ChevronDown, Bell, BellOff } from 'lucide-react';
 import { AppShell, PageHeader } from '@/components/layout';
 import { cn, getTodayInMexicoCity } from '@/lib/utils';
 import { fromZonedTime } from 'date-fns-tz';
-import { APP_TIMEZONE } from '@/lib/constants';
+import { APP_TIMEZONE, isAdminRole } from '@/lib/constants';
 import { PendingOrderCard, CompletedOrderRow } from './components';
 
 // ─── Audio ────────────────────────────────────────────────────────────────────
@@ -79,7 +79,7 @@ export default function CommandPage() {
     );
   }
 
-  const isAdmin = userProfile?.role === 'admin';
+  const isAdmin = isAdminRole(userProfile?.role);
   const companyId = userProfile?.companyId;
 
   if (!isAdmin && !profileLoading && userProfile && !companyId) {

@@ -24,7 +24,7 @@ import { ErrorState } from '@/components/ui/error-state';
 import { useToast } from '@/hooks/use-toast';
 import { format, startOfMonth, subMonths, endOfMonth, addMonths } from 'date-fns';
 import { toZonedTime, formatInTimeZone } from 'date-fns-tz';
-import { APP_TIMEZONE } from '@/lib/constants';
+import { APP_TIMEZONE, isAdminRole } from '@/lib/constants';
 import { computeRevenue } from '@/lib/revenue-utils';
 import { es } from 'date-fns/locale';
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from 'recharts';
@@ -56,7 +56,7 @@ export default function CostosPage() {
     firestore && user ? doc(firestore, `users/${user.uid}`) : null
   , [firestore, user]);
   const { data: userProfile, isLoading: profileLoading } = useDoc<UserProfile>(userProfileRef);
-  const isAdmin = userProfile?.role === 'admin';
+  const isAdmin = isAdminRole(userProfile?.role);
 
   const companiesRef = useMemoFirebase(() =>
     firestore ? query(collection(firestore, 'companies')) : null
@@ -516,7 +516,7 @@ export default function CostosPage() {
     );
   }
 
-  if (!user || (!profileLoading && userProfile?.role !== 'admin')) {
+  if (!user || (!profileLoading && !isAdminRole(userProfile?.role))) {
     return (
       <AppShell>
         <div className="flex h-full w-full items-center justify-center">

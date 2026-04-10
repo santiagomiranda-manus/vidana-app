@@ -23,8 +23,8 @@ export interface NavGroup {
   items: NavItem[];
 }
 
-/** Role hierarchy: admin > operations/coo/finanzas/ceo/accionista > user > customer */
-const ROLE_LEVEL: Record<UserRole, number> = { admin: 3, operations: 2, coo: 2, finanzas: 2, ceo: 2, accionista: 2, user: 1, customer: 0 };
+/** Role hierarchy: admin/coo/finanzas/ceo/accionista (3) > operations (2) > user > customer */
+const ROLE_LEVEL: Record<UserRole, number> = { admin: 3, coo: 3, finanzas: 3, ceo: 3, accionista: 3, operations: 2, user: 1, customer: 0 };
 
 function hasAccess(userRole: UserRole, requiredRole: UserRole): boolean {
   return ROLE_LEVEL[userRole] >= ROLE_LEVEL[requiredRole];

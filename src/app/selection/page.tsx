@@ -16,7 +16,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { StaggerChildren, StaggerItem } from '@/components/ui/stagger-children';
 import { type Company, type Consumption, type UserProfile } from '@/lib/types';
 import { toZonedTime, formatInTimeZone } from 'date-fns-tz';
-import { APP_TIMEZONE } from '@/lib/constants';
+import { APP_TIMEZONE, isAdminRole } from '@/lib/constants';
 import { startOfMonth, format } from 'date-fns';
 import { es } from 'date-fns/locale';
 
@@ -68,7 +68,7 @@ export default function SelectionPage() {
   );
   const { data: companies, isLoading: companiesLoading } = useCollection<Company>(companiesQuery);
 
-  const isAdmin = userProfile?.role === 'admin';
+  const isAdmin = isAdminRole(userProfile?.role);
   const currentRole: UserRole = (userProfile?.role as UserRole) ?? 'user';
   const visibleNavItems = NAV_ITEMS.filter(item => {
     if (item.allowedRoles) return item.allowedRoles.includes(currentRole);

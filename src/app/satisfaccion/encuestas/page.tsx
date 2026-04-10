@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { collection, collectionGroup, query, doc, addDoc } from 'firebase/firestore';
 import { useFirebase, useCollection, useMemoFirebase, useUser, useDoc } from '@/firebase';
 import { type Survey, type Company, type UserProfile, type SurveyResponse } from '@/lib/types';
+import { isAdminRole } from '@/lib/constants';
 import { AppShell, PageHeader } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/error-state';
@@ -100,7 +101,7 @@ export default function EncuestasPage() {
     );
   }
 
-  if (!user || userProfile?.role !== 'admin') {
+  if (!user || !isAdminRole(userProfile?.role)) {
     return (
       <AppShell>
         <div className="flex h-full items-center justify-center p-8">
