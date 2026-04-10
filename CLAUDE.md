@@ -2,52 +2,76 @@
 
 ## Deployment
 
-This app has **two deployment targets**. Both must stay in sync.
-
 | Target | URL | How it deploys |
 |--------|-----|----------------|
-| Firebase App Hosting | **vidana.com.mx** (production) | Auto-deploys on push to `main` from GitHub |
-| Firebase Hosting | vidana-qex1s.web.app | Manual via `firebase deploy --only hosting` |
+| Firebase App Hosting | **vidana.com.mx** (production) | Auto-deploys on push to `main` via `studio` backend on `studio-2129569698-d805d` |
+
+### Firebase Project
+
+**Everything lives in ONE project: `studio-2129569698-d805d`**
+
+Auth, Firestore, Storage, Cloud Functions, Firestore rules, AND App Hosting (`studio` backend) all live here. There is no second project.
 
 ### Environment Variables
 
 `NEXT_PUBLIC_*` env vars must exist in **both** places:
 
-- **`.env.local`** — for local dev and manual Firebase Hosting deploys (gitignored)
+- **`.env.local`** — for local dev (gitignored)
 - **`apphosting.yaml`** — for App Hosting builds from GitHub (committed to repo)
 
 If you add, change, or remove any `NEXT_PUBLIC_` variable, update both files.
 
-### Firebase Projects
+**CRITICAL — `apphosting.yaml` format:**
+- `NEXT_PUBLIC_*` vars MUST be at the **top-level `env:`** section, NOT under `runConfig.env`
+- `runConfig` is for compute settings only (maxInstances, CPU, memory)
+- Next.js inlines `NEXT_PUBLIC_*` at BUILD time — if they're under `runConfig.env` they won't be available during the build and the app will crash with `auth/invalid-api-key`
 
-This app uses TWO Firebase projects:
+Correct format:
+```yaml
+runConfig:
+  maxInstances: 1
 
-- **`studio-2129569698-d805d`** — THE REAL PROJECT. Auth, Firestore data, Storage, Cloud Functions, Firestore rules ALL live here. The env vars MUST point here. Deploy rules and functions here.
-- **`vidana-qex1s`** — Hosting infrastructure ONLY (App Hosting for vidana.com.mx, Firebase Hosting for vidana-qex1s.web.app). Do NOT deploy rules or functions here.
+env:
+  - variable: NEXT_PUBLIC_FIREBASE_API_KEY
+    value: "your-key"
+```
 
-**CRITICAL:**
-- Never change the client SDK config to point to `vidana-qex1s`
-- Always deploy Firestore rules to `studio-2129569698-d805d`
-- Always deploy Cloud Functions to `studio-2129569698-d805d`
-- Only deploy hosting to `vidana-qex1s`
+Wrong format (will cause production crash):
+```yaml
+runConfig:
+  maxInstances: 1
+  env:  # <-- WRONG: nested under runConfig
+    - variable: NEXT_PUBLIC_FIREBASE_API_KEY
+      value: "your-key"
+```
 
 ### Deploy Commands
 
 ```bash
-# Deploy Firestore rules (to the DATA project)
+# Deploy Firestore rules
 firebase deploy --only firestore:rules --project studio-2129569698-d805d
 
-# Deploy Storage rules (to the DATA project)
+# Deploy Storage rules
 firebase deploy --only storage --project studio-2129569698-d805d
 
-# Deploy Cloud Functions (to the DATA project)
+# Deploy Cloud Functions
 firebase deploy --only functions --project studio-2129569698-d805d
-
-# Deploy Firebase Hosting (vidana-qex1s.web.app only)
-firebase deploy --only hosting --project vidana-qex1s
 
 # vidana.com.mx deploys automatically when you push to main (App Hosting)
 ```
+
+### Custom Domain (vidana.com.mx)
+
+The domain is connected to the `studio` backend on `studio-2129569698-d805d` via Firebase App Hosting.
+
+DNS is managed in **GoDaddy** (nameservers: `ns31.domaincontrol.com` / `ns32.domaincontrol.com`).
+
+Required DNS records:
+- **A record:** `@` → `35.219.200.5`
+- **TXT record:** `@` → `fah-claim=002-02-e4e6edb6-970e-47ea-990e-c6868145addd`
+- **CNAME:** `_acme-challenge_s7qib556m5exc4hk` → (certificate manager value)
+
+If the domain shows "Desconectado" in Firebase Console, check GoDaddy for the correct `fah-claim` TXT record. Firebase Console → App Hosting → studio → Configuración → Dominios shows the expected values.
 
 ## Purchase Order Approval
 

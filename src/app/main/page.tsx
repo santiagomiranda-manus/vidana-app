@@ -94,6 +94,11 @@ export default function MainPage() {
 
   useEffect(() => {
     if (!selectedCompanyId && allCompanies && allCompanies.length > 0) {
+      // Non-admin users should default to their assigned company
+      if (userProfile?.companyId && userProfile.role !== 'admin') {
+        setSelectedCompanyId(userProfile.companyId);
+        return;
+      }
       const storedCompanyId = localStorage.getItem('selectedCompanyId');
       if (storedCompanyId && allCompanies.some((c) => c.id === storedCompanyId)) {
         setSelectedCompanyId(storedCompanyId);
@@ -101,7 +106,7 @@ export default function MainPage() {
         setSelectedCompanyId(allCompanies[0].id);
       }
     }
-  }, [allCompanies, selectedCompanyId]);
+  }, [allCompanies, selectedCompanyId, userProfile]);
 
   useEffect(() => {
     if (selectedCompanyId) {

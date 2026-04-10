@@ -49,9 +49,14 @@ export default function EmpleadosPage() {
   const [selectedCompanyId, setSelectedCompanyId] = useState<string>('');
   useEffect(() => {
     if (!selectedCompanyId && companies && companies.length > 0) {
+      // Non-admin users should default to their assigned company
+      if (userProfile?.companyId && userProfile.role !== 'admin') {
+        setSelectedCompanyId(userProfile.companyId);
+        return;
+      }
       setSelectedCompanyId(companies[0].id);
     }
-  }, [companies, selectedCompanyId]);
+  }, [companies, selectedCompanyId, userProfile]);
   const activeCompanyId = selectedCompanyId || companies?.[0]?.id || '';
 
   // Employees for selected company

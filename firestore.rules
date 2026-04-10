@@ -8,32 +8,21 @@ service cloud.firestore {
     // Custom claims are set by the onUserProfileWrite Cloud Function.
     // Falls back to Firestore get() if claims haven't been set yet.
 
-    // ─── Helper functions ───
-    // Uses custom claims first (fast, no Firestore reads), falls back to Firestore get()
-    // if claims haven't been set yet (e.g., user created before claims function existed).
-
+    // Helper functions
     function getUserData(userId) {
       return get(/databases/$(database)/documents/users/$(userId)).data;
     }
 
-    function getRole() {
-      return request.auth.token.role != null ? request.auth.token.role : getUserData(request.auth.uid).role;
-    }
-
-    function getCompanyId() {
-      return request.auth.token.companyId != null ? request.auth.token.companyId : getUserData(request.auth.uid).companyId;
-    }
-
     function isAdmin() {
-      return getRole() == 'admin';
+      return getUserData(request.auth.uid).role == 'admin';
     }
 
     function isUserAdmin(userId) {
-      return request.auth.uid == userId ? getRole() == 'admin' : getUserData(userId).role == 'admin';
+      return getUserData(userId).role == 'admin';
     }
 
     function isOperationsOrAbove(userId) {
-      let role = request.auth.uid == userId ? getRole() : getUserData(userId).role;
+      let role = getUserData(userId).role;
       return role == 'admin' || role == 'operations';
     }
 
@@ -42,11 +31,13 @@ service cloud.firestore {
     }
 
     function isMemberOrAdmin(companyId) {
-      return getRole() == 'admin' || getCompanyId() == companyId;
+      let data = getUserData(request.auth.uid);
+      return data.role == 'admin' || data.companyId == companyId;
     }
 
     function isProcurementRole(userId) {
-      let role = request.auth.uid == userId ? getRole() : getUserData(userId).role;
+      let data = getUserData(userId);
+      let role = data.role;
       return role == 'coo' || role == 'finanzas' || role == 'ceo' || role == 'accionista';
     }
 

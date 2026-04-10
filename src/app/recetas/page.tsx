@@ -150,11 +150,16 @@ export default function RecetasPage() {
   // ── Auto-select first company if none stored ─────────────────────────────
   useEffect(() => {
     if (!selectedCompanyId && companies && companies.length > 0) {
+      // Non-admin users should default to their assigned company
+      if (userProfile?.companyId && userProfile.role !== 'admin') {
+        setSelectedCompanyId(userProfile.companyId);
+        return;
+      }
       const firstId = companies[0].id;
       setSelectedCompanyId(firstId);
       localStorage.setItem('selectedCompanyId', firstId);
     }
-  }, [companies, selectedCompanyId]);
+  }, [companies, selectedCompanyId, userProfile]);
 
   // ── Menu items ───────────────────────────────────────────────────────────
   const menuItemsQuery = useMemoFirebase(

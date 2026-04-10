@@ -65,11 +65,16 @@ export default function InventarioPage() {
 
   useEffect(() => {
     if (!selectedCompanyId && companies && companies.length > 0) {
+      // Non-admin users should default to their assigned company
+      if (userProfile?.companyId && userProfile.role !== 'admin') {
+        setSelectedCompanyId(userProfile.companyId);
+        return;
+      }
       const id = companies[0].id;
       setSelectedCompanyId(id);
       localStorage.setItem('selectedCompanyId', id);
     }
-  }, [companies, selectedCompanyId]);
+  }, [companies, selectedCompanyId, userProfile]);
 
   const cid = selectedCompanyId;
   const ingredientsQuery = useMemoFirebase(
