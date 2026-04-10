@@ -2,22 +2,18 @@
 # https://firebase.google.com/docs/app-hosting/configure
 
 runConfig:
-  # Increase this value if you'd like to automatically spin up
-  # more instances in response to increased traffic.
   maxInstances: 1
 
-env:
-  - variable: NEXT_PUBLIC_FIREBASE_PROJECT_ID
-    value: studio-2129569698-d805d
-  - variable: NEXT_PUBLIC_FIREBASE_APP_ID
-    value: 1:650074038837:web:1b73aa8f5188f65b2b077c
-  - variable: NEXT_PUBLIC_FIREBASE_API_KEY
-    value: AIzaSyDHgHHmFJiNGH3LVRaq9tqwchCpx8d71QY
-  - variable: NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN
-    value: studio-2129569698-d805d.firebaseapp.com
-  - variable: NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET
-    value: studio-2129569698-d805d.firebasestorage.app
-  - variable: NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID
-    value: ""
-  - variable: NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID
-    value: "650074038837"
+  env:
+    - variable: NEXT_PUBLIC_FIREBASE_PROJECT_ID
+      value: studio-2129569698-d805d
+    - variable: NEXT_PUBLIC_FIREBASE_APP_ID
+      value: 1:650074038837:web:1b73aa8f5188f65b2b077c
+    - variable: NEXT_PUBLIC_FIREBASE_API_KEY
+      value: AIzaSyDHgHHmFJiNGH3LVRaq9tqwchCpx8d71QY
+    - variable: NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN
+      value: studio-2129569698-d805d.firebaseapp.com
+    - variable: NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET
+      value: studio-2129569698-d805d.firebasestorage.app
+    - variable: NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID
+      value: "650074038837"
