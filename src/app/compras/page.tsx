@@ -59,7 +59,7 @@ export default function ComprasPage() {
   );
   const { data: userProfile, isLoading: profileLoading } = useDoc<UserProfile>(userProfileRef);
 
-  const [activeTab, setActiveTab] = useState<'list' | 'new'>('list');
+  const [activeTab, setActiveTab] = useState<'list' | 'new' | 'approvals'>('list');
   const [editingPr, setEditingPr] = useState<PurchaseRequest | null>(null);
   const [detailPr, setDetailPr] = useState<PurchaseRequest | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -350,6 +350,7 @@ export default function ComprasPage() {
     </DropdownMenu>
   ) : null;
 
+  // Pure approvers (not creators) get a dedicated approval-only view
   if ((isApprover || isCeo || isShareholder) && !isCreator) {
     return (
       <AppShell>
@@ -387,6 +388,9 @@ export default function ComprasPage() {
     );
   }
 
+  // Whether the creator also has an approval role (admin who is also an approver/shareholder)
+  const hasApprovalRole = isCreator && (isApprover || isCeo || isShareholder);
+
   const editingRejected = editingPr?.status === 'rechazado';
   const resubmitStatus: PurchaseRequestStatus | null = editingPr?.rejectedStep
     ? (editingPr.rejectedStep as PurchaseRequestStatus)
@@ -397,7 +401,7 @@ export default function ComprasPage() {
       <div className="p-4 md:p-6">
         <PageHeader title="Compras" subtitle="Solicitudes de compra" />
         {CompanySelector && <div className="mb-4">{CompanySelector}</div>}
-        <Tabs value={activeTab} onValueChange={v => { setActiveTab(v as 'list' | 'new'); setEditingPr(null); }}>
+        <Tabs value={activeTab} onValueChange={v => { setActiveTab(v as 'list' | 'new' | 'approvals'); setEditingPr(null); }}>
           <div className="flex items-center justify-between mb-4">
             <TabsList>
               <TabsTrigger value="list">
@@ -408,6 +412,12 @@ export default function ComprasPage() {
                 <Plus className="h-4 w-4 mr-1.5" />
                 Nueva Solicitud
               </TabsTrigger>
+              {hasApprovalRole && (
+                <TabsTrigger value="approvals">
+                  <FileCheck className="h-4 w-4 mr-1.5" />
+                  Aprobaciones
+                </TabsTrigger>
+              )}
             </TabsList>
           </div>
 
@@ -496,6 +506,37 @@ export default function ComprasPage() {
               }}
             />
           </TabsContent>
+
+          {hasApprovalRole && (
+            <TabsContent value="approvals">
+              {isShareholder ? (
+                <ShareholderView
+                  prs={allPrs}
+                  currentUserUid={user!.uid}
+                  currentUserName={userProfile!.name}
+                  onApprove={handleApprove}
+                  onReject={handleReject}
+                  onAddComment={handleAddComment}
+                />
+              ) : (
+                <ApproverView
+                  prs={allPrs}
+                  pendingStatus={myPendingStatus!}
+                  approvedThisMonthCount={approvedThisMonth.length}
+                  totalCommittedAmount={committedAmount}
+                  approvedThisMonthAmount={approvedThisMonthAmount}
+                  showBudget={isFinance}
+                  monthlyBudget={null}
+                  currentUserUid={user!.uid}
+                  currentUserName={userProfile!.name}
+                  currentUserRole={role}
+                  onApprove={handleApprove}
+                  onReject={handleReject}
+                  onAddComment={handleAddComment}
+                />
+              )}
+            </TabsContent>
+          )}
         </Tabs>
       </div>
 
