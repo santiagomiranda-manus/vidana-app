@@ -70,7 +70,7 @@ export function ShareholderView({
         const votes = pr.shareholderApprovals ?? {};
         const voteEntries = Object.entries(votes);
         const myCurrentVote = votes[currentUserUid];
-        const alreadyVoted = myCurrentVote !== undefined;
+        const alreadyVoted = myCurrentVote !== undefined && myCurrentVote.approvedAt !== null;
 
         return (
           <Card key={pr.id} className="border-2 border-teal-200">
