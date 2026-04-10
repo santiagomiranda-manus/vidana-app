@@ -82,10 +82,14 @@ export function QuestionLibraryDialog({
     if (!open) return;
     if (isLoading) return;
 
+    // Normalize: ensure multi_select questions always have maxSelections
+    const normalize = (qs: SurveyQuestion[]) =>
+      qs.map(q => q.type === 'multi_select' && !q.maxSelections ? { ...q, maxSelections: 3 } : q);
+
     if (firestoreDoc?.questions?.length) {
-      setLocalQuestions(firestoreDoc.questions);
+      setLocalQuestions(normalize(firestoreDoc.questions));
     } else {
-      setLocalQuestions([...SURVEY_QUESTION_LIBRARY]);
+      setLocalQuestions(normalize([...SURVEY_QUESTION_LIBRARY]));
     }
   }, [open, isLoading, firestoreDoc]);
 

@@ -6,6 +6,8 @@ import { collection, query, doc, updateDoc } from 'firebase/firestore';
 import { useFirebase, useCollection, useMemoFirebase, useUser, useDoc } from '@/firebase';
 import { type Survey, type SurveyResponse, type UserProfile } from '@/lib/types';
 import { isAdminRole } from '@/lib/constants';
+import { computeScoresByType, formatNpsScore } from '@/lib/survey-score-utils';
+import { generateSurveyCSV, downloadCSV } from '@/lib/survey-export';
 import { AppShell, PageHeader } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { SkeletonPageHeader } from '@/components/ui/skeleton-layouts';
@@ -13,8 +15,11 @@ import { ErrorState } from '@/components/ui/error-state';
 import { KpiCard } from '@/components/ui/kpi-card';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { QrCodeDisplay } from '@/components/ui/qr-code-display';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { SurveyQuestionCard } from '@/components/surveys/survey-question-card';
-import { ShieldAlert, ArrowLeft, MessageSquare, Star, TrendingUp } from 'lucide-react';
+import { DateRangeFilter } from '../components/DateRangeFilter';
+import { TrendChart } from '../components/TrendChart';
+import { ShieldAlert, ArrowLeft, MessageSquare, Star, TrendingUp, Download, AlertTriangle } from 'lucide-react';
 import Link from 'next/link';
 import { useToast } from '@/hooks/use-toast';
 
@@ -25,6 +30,8 @@ export default function SurveyResultsPage() {
   const surveyId = params.surveyId as string;
   const { firestore } = useFirebase();
   const { toast } = useToast();
+
+  const [dateRange, setDateRange] = useState<{ from: Date; to: Date } | null>(null);
 
   const userProfileRef = useMemoFirebase(
     () => (firestore && user ? doc(firestore, `users/${user.uid}`) : null),
@@ -52,17 +59,22 @@ export default function SurveyResultsPage() {
     if (!userLoading && !user) router.push('/login');
   }, [user, userLoading, router]);
 
-  // KPIs
-  const totalResponses = (responses ?? []).length;
+  // Filter responses by date range
+  const filteredResponses = useMemo(() => {
+    const all = responses ?? [];
+    if (!dateRange) return all;
+    return all.filter(r => {
+      const t = new Date(r.submittedAt).getTime();
+      return t >= dateRange.from.getTime() && t <= dateRange.to.getTime() + 86400000;
+    });
+  }, [responses, dateRange]);
 
-  const avgScore = useMemo(() => {
-    const all = (responses ?? []).flatMap(r =>
-      Object.values(r.answers).filter((a): a is number => typeof a === 'number')
-    );
-    return all.length > 0
-      ? all.reduce((sum, n) => sum + n, 0) / all.length
-      : 0;
-  }, [responses]);
+  // KPIs — separated by type
+  const totalResponses = filteredResponses.length;
+  const scores = useMemo(
+    () => computeScoresByType(survey?.questions ?? [], filteredResponses),
+    [survey, filteredResponses],
+  );
 
   const last7Days = useMemo(() => {
     const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
@@ -88,6 +100,14 @@ export default function SurveyResultsPage() {
     } finally {
       setIsToggling(false);
     }
+  };
+
+  const handleExportCSV = () => {
+    if (!survey) return;
+    const csv = generateSurveyCSV(survey, filteredResponses);
+    const safeName = survey.name.replace(/[^a-zA-Z0-9áéíóúñü\s-]/gi, '').replace(/\s+/g, '_');
+    downloadCSV(csv, `${safeName}_respuestas.csv`);
+    toast({ title: 'CSV descargado' });
   };
 
   const isLoading = userLoading || profileLoading || surveyLoading;
@@ -128,6 +148,10 @@ export default function SurveyResultsPage() {
     );
   }
 
+  // Check for low score alert
+  const hasLowScore = (scores.starAvg !== null && scores.starAvg < 3.0) ||
+    (scores.emojiAvg !== null && scores.emojiAvg < 3.0);
+
   return (
     <AppShell>
       <div className="p-6 lg:p-8 max-w-4xl mx-auto">
@@ -146,18 +170,44 @@ export default function SurveyResultsPage() {
               />
             </div>
           </div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleToggleStatus}
-            disabled={isToggling}
-          >
-            {isToggling ? '…' : survey.status === 'active' ? 'Cerrar encuesta' : 'Reactivar encuesta'}
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleExportCSV}
+              disabled={totalResponses === 0}
+            >
+              <Download size={14} className="mr-1.5" />
+              CSV
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleToggleStatus}
+              disabled={isToggling}
+            >
+              {isToggling ? '…' : survey.status === 'active' ? 'Cerrar encuesta' : 'Reactivar encuesta'}
+            </Button>
+          </div>
         </div>
 
-        {/* KPI Cards */}
-        <div className="grid grid-cols-3 gap-4 mb-8">
+        {/* Date range filter */}
+        <div className="mb-6">
+          <DateRangeFilter value={dateRange} onChange={setDateRange} />
+        </div>
+
+        {/* Low score alert */}
+        {hasLowScore && totalResponses > 0 && (
+          <Alert variant="destructive" className="mb-6">
+            <AlertTriangle className="h-4 w-4" />
+            <AlertDescription>
+              El promedio de satisfacción está por debajo de 3.0 — se recomienda tomar acción.
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {/* KPI Cards — separated by type */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-8">
           <KpiCard
             label="Total respuestas"
             value={totalResponses.toLocaleString()}
@@ -165,13 +215,33 @@ export default function SurveyResultsPage() {
             loading={responsesLoading}
             variant="default"
           />
-          <KpiCard
-            label="Puntuación promedio"
-            value={totalResponses > 0 ? `${avgScore.toFixed(1)} / 5` : '—'}
-            icon={<Star size={14} />}
-            loading={responsesLoading}
-            variant="success"
-          />
+          {scores.starAvg !== null && (
+            <KpiCard
+              label="Promedio Estrellas"
+              value={`${scores.starAvg.toFixed(1)} / 5`}
+              icon={<Star size={14} />}
+              loading={responsesLoading}
+              variant="success"
+            />
+          )}
+          {scores.emojiAvg !== null && (
+            <KpiCard
+              label="Promedio Emojis"
+              value={`${scores.emojiAvg.toFixed(1)} / 5`}
+              icon={<span className="text-xs">😊</span>}
+              loading={responsesLoading}
+              variant="success"
+            />
+          )}
+          {scores.npsScore !== null && (
+            <KpiCard
+              label="NPS Score"
+              value={formatNpsScore(scores.npsScore)}
+              icon={<TrendingUp size={14} />}
+              loading={responsesLoading}
+              variant={scores.npsScore >= 50 ? 'success' : scores.npsScore >= 0 ? 'default' : 'destructive'}
+            />
+          )}
           <KpiCard
             label="Últimos 7 días"
             value={last7Days.toLocaleString()}
@@ -181,13 +251,20 @@ export default function SurveyResultsPage() {
           />
         </div>
 
+        {/* Trend chart */}
+        {(responses ?? []).length >= 2 && (
+          <div className="mb-8">
+            <TrendChart questions={survey.questions} responses={filteredResponses} />
+          </div>
+        )}
+
         {/* Per-question results */}
         <p className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground mb-3">
           Resultados por pregunta
         </p>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
           {survey.questions.map(q => (
-            <SurveyQuestionCard key={q.id} question={q} responses={responses ?? []} />
+            <SurveyQuestionCard key={q.id} question={q} responses={filteredResponses} />
           ))}
           {totalResponses === 0 && !responsesLoading && (
             <div className="col-span-2 rounded-xl border bg-card shadow-card p-8 text-center">

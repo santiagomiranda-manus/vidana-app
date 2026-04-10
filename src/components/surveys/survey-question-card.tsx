@@ -221,25 +221,29 @@ export function SurveyQuestionCard({ question, responses }: SurveyQuestionCardPr
         </span>
       </div>
 
-      {/* Distribution bars */}
-      <div className="space-y-1.5">
-        {dist.map(d => (
-          <div key={d.value} className="flex items-center gap-2">
-            <span className="text-xs font-mono w-3 text-muted-foreground text-right">
-              {d.value}
-            </span>
-            <div className="flex-1 bg-muted rounded-full h-1.5 overflow-hidden">
-              <div
-                className="bg-primary h-1.5 rounded-full transition-all duration-500"
-                style={{ width: `${(d.count / maxCount) * 100}%` }}
-              />
+      {/* Distribution bars — only show when there are responses */}
+      {numericAnswers.length === 0 ? (
+        <p className="text-sm text-muted-foreground italic">Sin respuestas aún.</p>
+      ) : (
+        <div className="space-y-1.5">
+          {dist.map(d => (
+            <div key={d.value} className="flex items-center gap-2">
+              <span className="text-xs font-mono w-3 text-muted-foreground text-right">
+                {d.value}
+              </span>
+              <div className="flex-1 bg-muted rounded-full h-1.5 overflow-hidden">
+                <div
+                  className="bg-primary h-1.5 rounded-full transition-all duration-500"
+                  style={{ width: `${(d.count / maxCount) * 100}%` }}
+                />
+              </div>
+              <span className="text-xs font-mono text-muted-foreground w-4 text-right">
+                {d.count}
+              </span>
             </div>
-            <span className="text-xs font-mono text-muted-foreground w-4 text-right">
-              {d.count}
-            </span>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

@@ -446,4 +446,5 @@ export interface SurveyResponse {
   companyId: string;                        // denormalized
   submittedAt: string;                      // ISO-8601
   answers: Record<string, number | string | string[]>; // questionId → 1–5 for ratings, string for text/mc, string[] for multi_select, number 0–10 for nps
+  deviceFingerprint?: string;               // SHA-256 hash for duplicate prevention
 }
