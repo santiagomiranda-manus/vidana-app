@@ -22,24 +22,31 @@ If you add, change, or remove any `NEXT_PUBLIC_` variable, update both files.
 
 This app uses TWO Firebase projects:
 
-- **`studio-2129569698-d805d`** — Client SDK project (Auth, Firestore data, Storage). This is what the app connects to. All user accounts and data live here. **The env vars in `.env.local` and `apphosting.yaml` MUST point to this project.**
-- **`vidana-qex1s`** — Hosting/infrastructure project (App Hosting, Firebase Hosting, Cloud Functions). Deploy rules and functions here.
+- **`studio-2129569698-d805d`** — THE REAL PROJECT. Auth, Firestore data, Storage, Cloud Functions, Firestore rules ALL live here. The env vars MUST point here. Deploy rules and functions here.
+- **`vidana-qex1s`** — Hosting infrastructure ONLY (App Hosting for vidana.com.mx, Firebase Hosting for vidana-qex1s.web.app). Do NOT deploy rules or functions here.
 
-**CRITICAL: Never change the client SDK config to point to `vidana-qex1s`.** Users, auth, and data live in `studio-2129569698-d805d`.
+**CRITICAL:**
+- Never change the client SDK config to point to `vidana-qex1s`
+- Always deploy Firestore rules to `studio-2129569698-d805d`
+- Always deploy Cloud Functions to `studio-2129569698-d805d`
+- Only deploy hosting to `vidana-qex1s`
 
 ### Deploy Commands
 
 ```bash
-# Deploy everything to Firebase Hosting (vidana-qex1s.web.app only)
+# Deploy Firestore rules (to the DATA project)
+firebase deploy --only firestore:rules --project studio-2129569698-d805d
+
+# Deploy Storage rules (to the DATA project)
+firebase deploy --only storage --project studio-2129569698-d805d
+
+# Deploy Cloud Functions (to the DATA project)
+firebase deploy --only functions --project studio-2129569698-d805d
+
+# Deploy Firebase Hosting (vidana-qex1s.web.app only)
 firebase deploy --only hosting --project vidana-qex1s
 
-# Deploy Firestore rules
-firebase deploy --only firestore:rules --project vidana-qex1s
-
-# Deploy Cloud Functions
-firebase deploy --only functions --project vidana-qex1s
-
-# vidana.com.mx deploys automatically when you push to main
+# vidana.com.mx deploys automatically when you push to main (App Hosting)
 ```
 
 ## Purchase Order Approval
