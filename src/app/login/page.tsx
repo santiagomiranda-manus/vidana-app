@@ -208,6 +208,7 @@ export default function LoginPage() {
         document.cookie = 'vidana_session=1; path=/; max-age=31536000; SameSite=Lax';
         await checkAndCreateUserProfile(firestore, result.user);
     } catch (error: any) {
+        console.error('Google Sign-In Error:', error.code, error.message);
         if (error.code === 'auth/popup-blocked' || error.code === 'auth/cancelled-popup-request' || error.code === 'auth/popup-closed-by-user') {
             try {
                 // Fallback to redirect method for Safari
