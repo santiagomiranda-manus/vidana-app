@@ -8,18 +8,16 @@ runConfig:
 
 env:
   - variable: NEXT_PUBLIC_FIREBASE_PROJECT_ID
-    value: vidana-qex1s
+    value: studio-2129569698-d805d
   - variable: NEXT_PUBLIC_FIREBASE_APP_ID
-    value: 1:269351197489:web:e2b477ecae34db98362e10
+    value: 1:650074038837:web:1b73aa8f5188f65b2b077c
   - variable: NEXT_PUBLIC_FIREBASE_API_KEY
-    value: AIzaSyDs6iLSuanm0szHBFTmY4PaYURiH1FJfLo
+    value: AIzaSyDHgHHmFJiNGH3LVRaq9tqwchCpx8d71QY
   - variable: NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN
-    value: vidana-qex1s.firebaseapp.com
+    value: studio-2129569698-d805d.firebaseapp.com
   - variable: NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET
-    value: vidana-qex1s.firebasestorage.app
+    value: studio-2129569698-d805d.firebasestorage.app
   - variable: NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID
-    value: G-FZH9J491VY
+    value: ""
   - variable: NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID
-    value: "269351197489"
-  - variable: NEXT_PUBLIC_FIREBASE_DATABASE_URL
-    value: https://vidana-qex1s-default-rtdb.firebaseio.com
+    value: "650074038837"
