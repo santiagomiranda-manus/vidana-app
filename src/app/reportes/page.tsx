@@ -326,8 +326,8 @@ export default function ReportesPage() {
   // ── Guard: loading ─────────────────────────────────────────────────────────
   if (!userLoading && !user) return null;
 
-  const pageIsLoading = userLoading || profileLoading || companiesLoading;
-  if (pageIsLoading) {
+  // Only block on auth — let data queries load progressively
+  if (userLoading || profileLoading) {
     return (
       <AppShell>
         <div className="flex h-full w-full items-center justify-center">
