@@ -141,8 +141,8 @@ export default function PublicSurveyPage() {
 
   const canProceed = !currentQ?.required || isCurrentAnswered;
 
-  // Full form validation
-  const canSubmit = survey?.questions
+  // Full form validation — require at least 1 question
+  const canSubmit = totalQuestions > 0 && (survey?.questions
     .filter(q => q.required)
     .every(q => {
       const a = answers[q.id];
@@ -151,7 +151,7 @@ export default function PublicSurveyPage() {
       if (q.type === 'multi_select') return Array.isArray(a) && a.length > 0;
       if (q.type === 'nps') return typeof a === 'number' && a >= 0;
       return typeof a === 'number' && a > 0;
-    }) ?? false;
+    }) ?? false);
 
   const goNext = () => {
     if (currentQuestion < totalQuestions - 1) {
