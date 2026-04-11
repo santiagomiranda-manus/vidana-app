@@ -280,9 +280,26 @@ export const sendContactForm = onCall(
       throw new HttpsError('invalid-argument', 'Nombre, email y mensaje son requeridos.');
     }
 
-    // Rate limit: 3 requests per hour, keyed by email
-    const rateLimitKey = email.trim().toLowerCase();
     const db = getFirestore();
+
+    // Rate limit by IP: max 5 submissions per hour from any single IP
+    const callerIp = request.rawRequest?.ip ?? request.rawRequest?.headers?.['x-forwarded-for']?.toString().split(',')[0]?.trim() ?? 'unknown';
+    if (callerIp !== 'unknown') {
+      const ipKey = callerIp.replace(/[^a-zA-Z0-9.:]/g, '_');
+      const ipRef = db.collection('contactFormRequests').doc(`ip_${ipKey}`);
+      const ipDoc = await ipRef.get();
+      if (ipDoc.exists) {
+        const data = ipDoc.data();
+        const lastReq = data?.timestamp?.toDate();
+        const count = data?.count ?? 0;
+        if (lastReq && Date.now() - lastReq.getTime() < 3600_000 && count >= 5) {
+          throw new HttpsError('resource-exhausted', 'Demasiadas solicitudes. Intenta de nuevo más tarde.');
+        }
+      }
+    }
+
+    // Rate limit by email: max 3 submissions per hour from same email
+    const rateLimitKey = email.trim().toLowerCase();
     const rateLimitRef = db.collection('contactFormRequests').doc(rateLimitKey);
     const rateLimitDoc = await rateLimitRef.get();
 
@@ -330,14 +347,29 @@ export const sendContactForm = onCall(
       throw new HttpsError('internal', 'Error al enviar el mensaje. Intenta de nuevo.');
     }
 
-    // Update rate limit counter
+    // Update rate limit counters (email + IP)
     const rateLimitData = rateLimitDoc.exists ? rateLimitDoc.data() : null;
     const lastReq = rateLimitData?.timestamp?.toDate();
     const withinWindow = lastReq && Date.now() - lastReq.getTime() < 3600_000;
-    await rateLimitRef.set({
+
+    const batch = db.batch();
+    batch.set(rateLimitRef, {
       timestamp: FieldValue.serverTimestamp(),
       count: withinWindow ? (rateLimitData?.count ?? 0) + 1 : 1,
     });
+    if (callerIp !== 'unknown') {
+      const ipKey = callerIp.replace(/[^a-zA-Z0-9.:]/g, '_');
+      const ipRef = db.collection('contactFormRequests').doc(`ip_${ipKey}`);
+      const ipDoc = await ipRef.get();
+      const ipData = ipDoc.exists ? ipDoc.data() : null;
+      const ipLastReq = ipData?.timestamp?.toDate();
+      const ipWithinWindow = ipLastReq && Date.now() - ipLastReq.getTime() < 3600_000;
+      batch.set(ipRef, {
+        timestamp: FieldValue.serverTimestamp(),
+        count: ipWithinWindow ? (ipData?.count ?? 0) + 1 : 1,
+      });
+    }
+    await batch.commit();
 
     return { success: true };
   }
