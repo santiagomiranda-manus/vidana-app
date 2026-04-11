@@ -1,5 +1,7 @@
 User-agent: *
 Allow: /
+
+# App pages (auth-required) — block crawlers
 Disallow: /admin
 Disallow: /main
 Disallow: /selection
@@ -11,5 +13,17 @@ Disallow: /inventario
 Disallow: /recetas
 Disallow: /perfil
 Disallow: /satisfaccion
+Disallow: /compras
+Disallow: /pos
+Disallow: /pos-inditex
+Disallow: /command
+Disallow: /kiosk
+Disallow: /order
+Disallow: /reportes
+Disallow: /survey
+
+# Allow public assets
+Allow: /og-image.jpg
+Allow: /logos/
 
 Sitemap: https://vidana.com.mx/sitemap.xml
