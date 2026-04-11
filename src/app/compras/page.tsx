@@ -63,7 +63,11 @@ export default function ComprasPage() {
   const [editingPr, setEditingPr] = useState<PurchaseRequest | null>(null);
   const [detailPr, setDetailPr] = useState<PurchaseRequest | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [selectedCompanyId, setSelectedCompanyId] = useState<string | null>(null);
+  // Initialise from localStorage synchronously to avoid waiting for companies to load
+  const [selectedCompanyId, setSelectedCompanyId] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    return localStorage.getItem('compras_selectedCompanyId');
+  });
 
   useEffect(() => {
     if (!userLoading && !user) router.replace('/login');
@@ -72,23 +76,19 @@ export default function ComprasPage() {
   const role = userProfile?.role ?? 'user';
   const isAdmin = isAdminRole(role);
 
-  // Load all companies for admin selector
+  // Load all companies for admin selector — start fetching immediately (not gated on isAdmin)
+  // so the query fires in parallel with the profile load
   const allCompaniesQuery = useMemoFirebase(
-    () => firestore && isAdmin ? query(collection(firestore, 'companies'), orderBy('name')) : null,
-    [firestore, isAdmin]
+    () => firestore ? query(collection(firestore, 'companies'), orderBy('name')) : null,
+    [firestore]
   );
-  const { data: allCompanies, isLoading: companiesLoading } = useCollection<Company>(allCompaniesQuery);
+  const { data: allCompanies } = useCollection<Company>(allCompaniesQuery);
 
-  // Auto-select first company for admins
+  // Validate stored company ID once companies load; fallback to first
   useEffect(() => {
-    if (isAdmin && !selectedCompanyId && allCompanies && allCompanies.length > 0) {
-      const stored = localStorage.getItem('compras_selectedCompanyId');
-      if (stored && allCompanies.some(c => c.id === stored)) {
-        setSelectedCompanyId(stored);
-      } else {
-        setSelectedCompanyId(allCompanies[0].id);
-      }
-    }
+    if (!isAdmin || !allCompanies || allCompanies.length === 0) return;
+    if (selectedCompanyId && allCompanies.some(c => c.id === selectedCompanyId)) return; // already valid
+    setSelectedCompanyId(allCompanies[0].id);
   }, [isAdmin, selectedCompanyId, allCompanies]);
 
   useEffect(() => {
@@ -97,7 +97,8 @@ export default function ComprasPage() {
     }
   }, [isAdmin, selectedCompanyId]);
 
-  // For admins: use selected company. For others: use their companyId.
+  // For admins: use selected company (available instantly from localStorage).
+  // For others: use their companyId once profile loads.
   const companyId = isAdmin ? (selectedCompanyId ?? '') : (userProfile?.companyId ?? '');
   const selectedCompany = isAdmin ? allCompanies?.find(c => c.id === companyId) : null;
 
@@ -131,12 +132,13 @@ export default function ComprasPage() {
     myApprovalStep === 'ceo' ? 'pendiente_ceo' :
     myApprovalStep === 'accionista' ? 'pendiente_accionistas' : null;
 
-  // Load users from the same company (for assignee selectors)
+  // Load users from the same company — only when "new" tab is active (not needed for list/approvals)
+  const needsCompanyUsers = activeTab === 'new';
   const companyUsersQuery = useMemoFirebase(
-    () => firestore && companyId
+    () => firestore && companyId && needsCompanyUsers
       ? query(collection(firestore, 'users'), where('companyId', '==', companyId), orderBy('name'))
       : null,
-    [firestore, companyId]
+    [firestore, companyId, needsCompanyUsers]
   );
   const { data: companyUsersRaw } = useCollection<UserProfile>(companyUsersQuery);
   const companyUsers = companyUsersRaw ?? [];
@@ -165,7 +167,9 @@ export default function ComprasPage() {
   const approvedThisMonthAmount = useMemo(() => approvedThisMonth.reduce((s, pr) => s + pr.totalAmount, 0), [approvedThisMonth]);
   const committedAmount = useMemo(() => committedPrs.reduce((s, pr) => s + pr.totalAmount, 0), [committedPrs]);
 
-  const isLoading = userLoading || profileLoading || prsLoading || (isAdmin && companiesLoading);
+  // Don't gate on companiesLoading — companies are for the selector, not the content.
+  // For admins, companyId comes from localStorage instantly so PRs can load immediately.
+  const isLoading = userLoading || profileLoading || prsLoading;
 
   const handleCreateOrSubmit = async (data: Record<string, unknown>, status: PurchaseRequestStatus) => {
     if (!firestore || !user || !companyId || !userProfile) return;
