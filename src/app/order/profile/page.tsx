@@ -9,6 +9,7 @@ import { useUser, useFirebase, useMemoFirebase, useDoc, useCollection } from '@/
 import type { UserProfile, Company, Consumption } from '@/lib/types';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
+import { useCart } from '@/context/cart-context';
 
 // ─── Helpers ────────────────────────────────────────────────────────────────────
 
@@ -58,6 +59,7 @@ export default function ProfilePage() {
   const router = useRouter();
   const { user } = useUser();
   const { firestore, auth } = useFirebase();
+  const cart = useCart();
 
   // 1. Fetch user profile
   const userProfileRef = useMemoFirebase(
@@ -104,6 +106,8 @@ export default function ProfilePage() {
 
   // Logout handler
   const handleLogout = async () => {
+    cart.clearCart();
+    localStorage.removeItem('vidana_cart');
     document.cookie = 'vidana_session=; path=/; max-age=0';
     await signOut(auth);
     router.replace('/login');

@@ -471,13 +471,47 @@ export default function CartPage() {
       {/* ── Sticky bottom: Summary + CTA ────────────────────────────────── */}
       <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-border/10 shadow-[0_-4px_20px_rgba(0,0,0,0.06)] px-4 pt-4 pb-[calc(env(safe-area-inset-bottom)+16px)] z-30">
         <div className="max-w-lg mx-auto space-y-3">
-          {/* Summary rows */}
-          <div className="space-y-1.5">
-            <div className="flex justify-between text-sm">
+          {/* Receipt breakdown */}
+          <div className="space-y-1">
+            {cart.items.map((item, index) => {
+              const modNames = (item.selectedModifiers ?? [])
+                .map((modId) => {
+                  const mod = item.menuItem.modifiers?.find((m) => m.id === modId);
+                  return mod?.name;
+                })
+                .filter(Boolean);
+
+              const unitPrice =
+                item.menuItem.price +
+                (item.selectedModifiers ?? []).reduce((sum, modId) => {
+                  const mod = item.menuItem.modifiers?.find((m) => m.id === modId);
+                  return sum + (mod?.priceAdjustment ?? 0);
+                }, 0);
+
+              return (
+                <div key={item.menuItem.id + '_' + index}>
+                  <div className="flex justify-between text-xs">
+                    <span className="text-muted-foreground truncate mr-2">
+                      {item.quantity}x {item.menuItem.name}
+                    </span>
+                    <span className="font-mono text-muted-foreground shrink-0">
+                      {formatCurrency(unitPrice * item.quantity)}
+                    </span>
+                  </div>
+                  {modNames.map((mod, mi) => (
+                    <div key={mi} className="flex justify-between text-[11px] pl-4">
+                      <span className="text-muted-foreground/70 truncate">+ {mod}</span>
+                    </div>
+                  ))}
+                </div>
+              );
+            })}
+            <div className="border-t border-border/20 my-1" />
+            <div className="flex justify-between text-xs">
               <span className="text-muted-foreground">Subtotal</span>
               <span className="font-mono">{formatCurrency(cart.totalAmount)}</span>
             </div>
-            <div className="flex justify-between text-lg font-bold">
+            <div className="flex justify-between text-sm font-bold">
               <span>Total</span>
               <span className="font-mono">{formatCurrency(cart.totalAmount)}</span>
             </div>

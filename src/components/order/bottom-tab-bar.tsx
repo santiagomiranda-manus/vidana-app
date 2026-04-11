@@ -21,7 +21,7 @@ export function BottomTabBar() {
 
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-50 bg-white border-t border-border/20 md:hidden">
-      <div className="flex items-center justify-around h-16 pb-[env(safe-area-inset-bottom)]">
+      <div className="flex items-center justify-around h-[72px] pb-[env(safe-area-inset-bottom)]">
         {tabs.map(({ href, label, icon: Icon }) => {
           const active = isActive(href);
           return (
@@ -29,7 +29,7 @@ export function BottomTabBar() {
               key={href}
               href={href}
               className={cn(
-                'flex flex-col items-center gap-1 pt-2 min-w-[64px] active:scale-95 transition-transform',
+                'flex flex-col items-center gap-1 pt-2 min-w-[72px] min-h-[44px] active:scale-95 transition-transform',
                 active ? 'text-foreground' : 'text-muted-foreground'
               )}
             >
@@ -40,11 +40,11 @@ export function BottomTabBar() {
                 )}
                 <div
                   className={cn(
-                    'flex items-center justify-center w-8 h-8 rounded-full transition-colors',
+                    'flex items-center justify-center w-10 h-10 rounded-full transition-colors',
                     active && 'bg-primary/10'
                   )}
                 >
-                  <Icon size={20} fill={active ? 'currentColor' : 'none'} strokeWidth={active ? 1.5 : 2} />
+                  <Icon size={22} fill={active ? 'currentColor' : 'none'} strokeWidth={active ? 1.5 : 2} />
                 </div>
               </div>
               <span

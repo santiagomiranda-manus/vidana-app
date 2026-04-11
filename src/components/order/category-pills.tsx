@@ -7,9 +7,10 @@ interface CategoryPillsProps {
   categories: string[];
   active: string;
   onSelect: (category: string) => void;
+  counts?: Record<string, number>;
 }
 
-export function CategoryPills({ categories, active, onSelect }: CategoryPillsProps) {
+export function CategoryPills({ categories, active, onSelect, counts }: CategoryPillsProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const all = ['Todos', ...categories];
@@ -34,7 +35,7 @@ export function CategoryPills({ categories, active, onSelect }: CategoryPillsPro
                   : 'bg-muted/50 text-foreground hover:bg-muted'
               )}
             >
-              {cat}
+              {cat}{counts && counts[cat] !== undefined ? ` (${counts[cat]})` : ''}
             </button>
           );
         })}

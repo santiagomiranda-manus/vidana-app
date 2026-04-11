@@ -13,6 +13,7 @@ import { FloatingCartBar } from '@/components/order/floating-cart-bar';
 import { HoursModal } from '@/components/order/hours-modal';
 import { useCart } from '@/context/cart-context';
 import { Search, X, UtensilsCrossed, ShoppingBag } from 'lucide-react';
+import { getNextOpenTime } from '@/lib/operating-hours';
 
 // ─── Helpers ────────────────────────────────────────────────────────────────────
 
@@ -154,6 +155,16 @@ export default function OrderPage() {
     return Array.from(cats).sort();
   }, [menuItems]);
 
+  // 9. Compute category counts
+  const categoryCounts = useMemo(() => {
+    const counts: Record<string, number> = { Todos: menuItems.length };
+    for (const item of menuItems) {
+      const cat = item.category || 'Otros';
+      counts[cat] = (counts[cat] || 0) + 1;
+    }
+    return counts;
+  }, [menuItems]);
+
   // State
   const [activeCategory, setActiveCategory] = useState('Todos');
   const [selectedItem, setSelectedItem] = useState<MenuItem | null>(null);
@@ -193,6 +204,7 @@ export default function OrderPage() {
   }, [visibleItems, isSearching, activeCategory]);
 
   const isLoading = profileLoading || schedulesLoading || itemsLoading;
+  const nextOpen = getNextOpenTime((company as any)?.operatingHours);
 
   if (isLoading) {
     return <SkeletonCardGrid />;
@@ -257,6 +269,7 @@ export default function OrderPage() {
           <p className="text-muted-foreground/60 text-xs mt-1">
             Vuelve a intentar mas tarde.
           </p>
+          {nextOpen && <p className="text-xs text-muted-foreground mt-1">Pr{'\u00F3'}xima apertura: {nextOpen}</p>}
         </div>
       ) : (
         <>
@@ -285,6 +298,11 @@ export default function OrderPage() {
                 </button>
               )}
             </div>
+            {isSearching && (
+              <p className="text-xs text-muted-foreground mt-1 pl-1">
+                {visibleItems.length} resultado{visibleItems.length !== 1 ? 's' : ''}
+              </p>
+            )}
           </div>
 
           {!isSearching && (
@@ -292,6 +310,7 @@ export default function OrderPage() {
               categories={categories}
               active={activeCategory}
               onSelect={setActiveCategory}
+              counts={categoryCounts}
             />
           )}
 

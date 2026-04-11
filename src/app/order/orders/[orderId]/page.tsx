@@ -1,10 +1,10 @@
 'use client';
 
-import { use } from 'react';
+import { use, useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { doc } from 'firebase/firestore';
-import { motion } from 'framer-motion';
-import { ArrowLeft, Clock, CreditCard, Package, UtensilsCrossed } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { ArrowLeft, Check, Clock, CreditCard, Package, UtensilsCrossed } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 
@@ -117,6 +117,19 @@ export default function OrderDetailPage({
 
   const isPending = order.status === 'pending';
 
+  // Track status transitions for animation
+  const prevStatusRef = useRef(order.status);
+  const [showCompletedAnim, setShowCompletedAnim] = useState(false);
+
+  useEffect(() => {
+    if (prevStatusRef.current === 'pending' && order.status === 'completed') {
+      setShowCompletedAnim(true);
+      const timer = setTimeout(() => setShowCompletedAnim(false), 3000);
+      return () => clearTimeout(timer);
+    }
+    prevStatusRef.current = order.status;
+  }, [order.status]);
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 8 }}
@@ -140,14 +153,69 @@ export default function OrderDetailPage({
 
       {/* Status banner */}
       <div
-        className={`w-full rounded-2xl px-4 py-3.5 text-center font-semibold text-sm ${
+        className={`w-full rounded-2xl px-4 py-3.5 text-center font-semibold text-sm transition-colors duration-500 ${
           isPending
             ? 'bg-amber-50 text-amber-800 border border-amber-200'
             : 'bg-green-50 text-green-800 border border-green-200'
         }`}
       >
-        {isPending ? 'Recibido — En preparaci\u00F3n' : 'Completado'}
+        <span className="flex items-center justify-center gap-2">
+          {!isPending && (
+            <motion.span
+              initial={{ scale: 0 }}
+              animate={{ scale: 1 }}
+              transition={{ type: 'spring', stiffness: 300, damping: 20 }}
+            >
+              <Check className="w-4 h-4" />
+            </motion.span>
+          )}
+          {isPending ? 'Recibido — En preparaci\u00F3n' : 'Completado'}
+        </span>
       </div>
+
+      {/* Completion celebration overlay */}
+      <AnimatePresence>
+        {showCompletedAnim && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.4 }}
+            className="fixed inset-0 z-50 flex items-center justify-center pointer-events-none"
+          >
+            <motion.div
+              initial={{ scale: 0, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.8, opacity: 0 }}
+              transition={{ type: 'spring', stiffness: 200, damping: 15, delay: 0.1 }}
+              className="flex flex-col items-center gap-3"
+            >
+              <motion.div
+                className="h-20 w-20 rounded-full bg-green-500 flex items-center justify-center shadow-lg shadow-green-500/30"
+                initial={{ scale: 0 }}
+                animate={{ scale: [0, 1.2, 1] }}
+                transition={{ duration: 0.5, times: [0, 0.7, 1] }}
+              >
+                <motion.div
+                  initial={{ pathLength: 0, opacity: 0 }}
+                  animate={{ pathLength: 1, opacity: 1 }}
+                  transition={{ delay: 0.3, duration: 0.4 }}
+                >
+                  <Check className="w-10 h-10 text-white" strokeWidth={3} />
+                </motion.div>
+              </motion.div>
+              <motion.p
+                className="text-lg font-bold text-green-700 bg-white/90 backdrop-blur-sm px-4 py-1.5 rounded-full shadow-sm"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.5 }}
+              >
+                {'\u00A1'}Tu orden esta lista!
+              </motion.p>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Order info card */}
       <div className="bg-white rounded-2xl shadow-sm p-4 space-y-3">
