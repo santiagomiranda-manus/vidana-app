@@ -18,6 +18,11 @@ export const metadata: Metadata = {
   title: 'Vidana | Una experiencia de comedor corporativo más inteligente',
   description: 'Impulsada por tecnología, diseñada para tu gente. Comedores, cafeterías y micro markets corporativos en México. Más de 2 millones de comidas servidas a empresas líderes.',
   keywords: ['comedor corporativo', 'comedores industriales', 'cafetería empresarial', 'micro market', 'alimentación corporativa', 'servicio de comedor', 'Vidana', 'México', 'comedor corporativo CDMX', 'servicio de alimentación empresarial'],
+  authors: [{ name: 'Vidana', url: 'https://vidana.com.mx' }],
+  creator: 'Vidana',
+  publisher: 'Vidana',
+  robots: { index: true, follow: true, googleBot: { index: true, follow: true } },
+  formatDetection: { telephone: false, email: false, address: false },
   metadataBase: new URL('https://vidana.com.mx'),
   alternates: {
     canonical: '/',
@@ -33,6 +38,11 @@ export const metadata: Metadata = {
     ],
   },
   manifest: '/manifest.webmanifest',
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'black-translucent',
+    title: 'Vidana',
+  },
   openGraph: {
     title: 'Vidana | Una experiencia de comedor corporativo más inteligente',
     description: 'Impulsada por tecnología, diseñada para tu gente. Comedores, cafeterías y micro markets corporativos en México.',
@@ -55,6 +65,7 @@ export const metadata: Metadata = {
     description: 'Impulsada por tecnología, diseñada para tu gente. Comedores, cafeterías y micro markets corporativos en México.',
     images: ['/og-image.jpg'],
   },
+  category: 'food service',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -63,6 +74,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <link rel="preconnect" href="https://images.unsplash.com" />
         <link rel="dns-prefetch" href="https://images.unsplash.com" />
+        <link rel="preconnect" href="https://www.googletagmanager.com" />
+        <link rel="dns-prefetch" href="https://www.googletagmanager.com" />
+        {/* Organization schema */}
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{
@@ -72,8 +86,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               name: 'Vidana',
               url: 'https://vidana.com.mx',
               logo: 'https://vidana.com.mx/logos/logo.png',
-              description: 'Alimentación corporativa de punta a punta. Comedores, cafeterías y micro markets diseñados para el bienestar de tu equipo.',
+              description: 'Alimentaci\u00f3n corporativa de punta a punta. Comedores, cafeter\u00edas y micro markets dise\u00f1ados para el bienestar de tu equipo.',
               email: 'hola@vidana.com.mx',
+              foundingDate: '2022',
               sameAs: [
                 'https://instagram.com/vidana_mx',
               ],
@@ -85,9 +100,44 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               },
               areaServed: {
                 '@type': 'Country',
-                name: 'México',
+                name: 'M\u00e9xico',
               },
-              serviceType: ['Comedores corporativos', 'Comedores industriales', 'Cafeterías empresariales', 'Micro markets'],
+              serviceType: ['Comedores corporativos', 'Comedores industriales', 'Cafeter\u00edas empresariales', 'Micro markets'],
+              numberOfEmployees: { '@type': 'QuantitativeValue', minValue: 10, maxValue: 50 },
+            }),
+          }}
+        />
+        {/* WebSite schema — enables Google sitelinks */}
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify({
+              '@context': 'https://schema.org',
+              '@type': 'WebSite',
+              name: 'Vidana',
+              url: 'https://vidana.com.mx',
+              inLanguage: 'es-MX',
+            }),
+          }}
+        />
+        {/* FoodService schema — rich results for food service */}
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify({
+              '@context': 'https://schema.org',
+              '@type': 'FoodService',
+              name: 'Vidana',
+              url: 'https://vidana.com.mx',
+              description: 'Servicio de comedores corporativos, cafeter\u00edas empresariales y micro markets en M\u00e9xico.',
+              areaServed: [
+                { '@type': 'City', name: 'Ciudad de M\u00e9xico' },
+                { '@type': 'Country', name: 'M\u00e9xico' },
+              ],
+              provider: {
+                '@type': 'Organization',
+                name: 'Vidana',
+              },
             }),
           }}
         />
