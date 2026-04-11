@@ -93,9 +93,10 @@ export function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
     <TooltipProvider>
       <aside
         className={cn(
-          'flex flex-col h-screen bg-sidebar border-r border-sidebar-border transition-all duration-200',
+          'flex flex-col h-full bg-sidebar border-r border-sidebar-border transition-all duration-200',
           collapsed ? 'w-16' : 'w-60'
         )}
+        style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
       >
         {/* Header */}
         <div className={cn(
