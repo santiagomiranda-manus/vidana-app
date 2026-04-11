@@ -14,7 +14,7 @@ export function BudgetSummary({ approvedThisMonth, committed, monthlyBudget }: B
 
   return (
     <div className="space-y-3 mb-6">
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
         <div className="bg-green-50 border border-green-200 rounded-xl p-4">
           <p className="text-xs text-muted-foreground uppercase tracking-wide mb-1">Aprobado este mes</p>
           <p className="text-xl font-bold text-green-700">{formatMXN(approvedThisMonth)}</p>

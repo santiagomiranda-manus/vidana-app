@@ -194,8 +194,8 @@ export default function AdminDashboardPage() {
           const sorted = [...statsByCompany].sort((a, b) => b.revenue - a.revenue);
           const maxRevenue = sorted[0]?.revenue ?? 1;
           return (
-            <div className="rounded-lg border bg-card shadow-card overflow-hidden">
-              <table className="w-full text-sm">
+            <div className="rounded-lg border bg-card shadow-card overflow-x-auto">
+              <table className="w-full text-sm min-w-[500px]">
                 <thead>
                   <tr className="border-b bg-muted/40">
                     <th className="text-left px-4 py-2 font-medium text-muted-foreground">#</th>

@@ -136,7 +136,7 @@ export function PurchaseRequestForm({ initial, companyUsers = [], onSubmit, onSa
             <Label htmlFor="pr-desc">Descripción</Label>
             <Textarea id="pr-desc" placeholder="Contexto adicional..." value={description} onChange={e => setDescription(e.target.value)} rows={3} />
           </div>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1">
               <Label>Categoría <span className="text-destructive">*</span></Label>
               <Select value={category} onValueChange={v => setCategory(v as PurchaseRequestCategory)}>
@@ -166,20 +166,26 @@ export function PurchaseRequestForm({ initial, companyUsers = [], onSubmit, onSa
         </CardHeader>
         <CardContent className="space-y-3">
           {items.map((item, idx) => (
-            <div key={idx} className="grid grid-cols-[1fr_80px_100px_100px_36px] gap-2 items-start">
+            <div key={idx} className="space-y-2 sm:space-y-0 sm:grid sm:grid-cols-[1fr_80px_100px_100px_36px] sm:gap-2 sm:items-start border-b pb-3 sm:border-0 sm:pb-0">
               <div>
+                <label className="text-xs text-muted-foreground sm:hidden">Descripción</label>
                 <Input placeholder="Descripción" value={item.description} onChange={e => updateItem(idx, 'description', e.target.value)} />
               </div>
-              <div>
-                <Input type="number" min={1} placeholder="Cant." value={item.quantity || ''} onChange={e => updateItem(idx, 'quantity', Number(e.target.value))} />
+              <div className="grid grid-cols-3 gap-2 sm:contents">
+                <div>
+                  <label className="text-xs text-muted-foreground sm:hidden">Cant.</label>
+                  <Input type="number" min={1} placeholder="Cant." value={item.quantity || ''} onChange={e => updateItem(idx, 'quantity', Number(e.target.value))} />
+                </div>
+                <div>
+                  <label className="text-xs text-muted-foreground sm:hidden">P. Unit.</label>
+                  <Input type="number" min={0} placeholder="P. Unit." value={item.unitCost || ''} onChange={e => updateItem(idx, 'unitCost', Number(e.target.value))} />
+                </div>
+                <div>
+                  <label className="text-xs text-muted-foreground sm:hidden">Total</label>
+                  <Input value={formatMXN(item.totalCost)} readOnly className="bg-muted/50 text-right font-medium" />
+                </div>
               </div>
-              <div>
-                <Input type="number" min={0} placeholder="P. Unit." value={item.unitCost || ''} onChange={e => updateItem(idx, 'unitCost', Number(e.target.value))} />
-              </div>
-              <div>
-                <Input value={formatMXN(item.totalCost)} readOnly className="bg-muted/50 text-right font-medium" />
-              </div>
-              <Button type="button" size="icon" variant="ghost" onClick={() => removeItem(idx)} disabled={items.length === 1}>
+              <Button type="button" size="icon" variant="ghost" onClick={() => removeItem(idx)} disabled={items.length === 1} className="sm:mt-0">
                 <Trash2 className="h-4 w-4 text-destructive" />
               </Button>
             </div>

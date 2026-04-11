@@ -406,15 +406,15 @@ export default function ComprasPage() {
         <PageHeader title="Compras" subtitle="Solicitudes de compra" />
         {CompanySelector && <div className="mb-4">{CompanySelector}</div>}
         <Tabs value={activeTab} onValueChange={v => { setActiveTab(v as 'list' | 'new' | 'approvals'); setEditingPr(null); }}>
-          <div className="flex items-center justify-between mb-4">
-            <TabsList>
+          <div className="mb-4 overflow-x-auto">
+            <TabsList className="w-full sm:w-auto">
               <TabsTrigger value="list">
                 <ClipboardList className="h-4 w-4 mr-1.5" />
-                Mis Solicitudes
+                <span className="hidden sm:inline">Mis </span>Solicitudes
               </TabsTrigger>
               <TabsTrigger value="new">
                 <Plus className="h-4 w-4 mr-1.5" />
-                Nueva Solicitud
+                Nueva
               </TabsTrigger>
               {hasApprovalRole && (
                 <TabsTrigger value="approvals">
@@ -443,44 +443,50 @@ export default function ComprasPage() {
                     className="cursor-pointer hover:shadow-sm transition-shadow"
                     onClick={() => setDetailPr(pr)}
                   >
-                    <CardContent className="p-4 flex items-center justify-between gap-4">
-                      <div className="min-w-0">
-                        <p className="font-medium truncate">{pr.title}</p>
-                        <p className="text-sm text-muted-foreground mt-0.5">
-                          {formatMXN(pr.totalAmount)} · {CATEGORY_LABELS[pr.category] ?? pr.category} ·{' '}
-                          {formatDistanceToNow(new Date(pr.createdAt), { addSuffix: true, locale: es })}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
+                    <CardContent className="p-3 sm:p-4">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <p className="font-medium truncate text-sm sm:text-base">{pr.title}</p>
+                          <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+                            {formatMXN(pr.totalAmount)} · {CATEGORY_LABELS[pr.category] ?? pr.category} ·{' '}
+                            {formatDistanceToNow(new Date(pr.createdAt), { addSuffix: true, locale: es })}
+                          </p>
+                        </div>
                         <StatusBadge status={pr.status} />
-                        {pr.status === 'rechazado' && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={e => { e.stopPropagation(); setEditingPr(pr); setActiveTab('new'); }}
-                          >
-                            <PenLine className="h-3.5 w-3.5 mr-1" /> Editar y reenviar
-                          </Button>
-                        )}
-                        {pr.status === 'borrador' && (
-                          <Button
-                            size="sm"
-                            onClick={e => { e.stopPropagation(); setEditingPr(pr); setActiveTab('new'); }}
-                          >
-                            <PenLine className="h-3.5 w-3.5 mr-1" /> Editar
-                          </Button>
-                        )}
-                        {(pr.status === 'borrador' || pr.status === 'pendiente_coo' || pr.createdBy === user?.uid) && pr.status !== 'aprobado' && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="text-destructive hover:text-destructive hover:bg-destructive/10"
-                            onClick={e => { e.stopPropagation(); handleDelete(pr); }}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </Button>
-                        )}
                       </div>
+                      {(['rechazado', 'borrador', 'pendiente_coo'].includes(pr.status) || pr.createdBy === user?.uid) && pr.status !== 'aprobado' && (
+                        <div className="flex flex-wrap gap-2 mt-2 pt-2 border-t">
+                          {pr.status === 'rechazado' && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="text-xs h-7"
+                              onClick={e => { e.stopPropagation(); setEditingPr(pr); setActiveTab('new'); }}
+                            >
+                              <PenLine className="h-3 w-3 mr-1" /> Editar y reenviar
+                            </Button>
+                          )}
+                          {pr.status === 'borrador' && (
+                            <Button
+                              size="sm"
+                              className="text-xs h-7"
+                              onClick={e => { e.stopPropagation(); setEditingPr(pr); setActiveTab('new'); }}
+                            >
+                              <PenLine className="h-3 w-3 mr-1" /> Editar
+                            </Button>
+                          )}
+                          {(['borrador', 'pendiente_coo'].includes(pr.status) || pr.createdBy === user?.uid) && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="text-destructive hover:text-destructive hover:bg-destructive/10 text-xs h-7"
+                              onClick={e => { e.stopPropagation(); handleDelete(pr); }}
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </Button>
+                          )}
+                        </div>
+                      )}
                     </CardContent>
                   </Card>
                 ))}

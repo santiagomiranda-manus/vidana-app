@@ -75,16 +75,16 @@ export function ShareholderView({
         return (
           <Card key={pr.id} className="border-2 border-teal-200">
             <CardContent className="p-0">
-              <div className="p-4 border-b bg-teal-50/50 flex justify-between items-start">
-                <div>
-                  <p className="font-semibold">{pr.title}</p>
-                  <p className="text-sm text-muted-foreground mt-0.5">
-                    {pr.createdByName} · {CATEGORY_LABELS[pr.category] ?? pr.category} ·{' '}
-                    {formatDistanceToNow(new Date(pr.createdAt), { addSuffix: true, locale: es })}
-                  </p>
-                  <p className="text-xs text-muted-foreground mt-1">Aprobado por COO, Finanzas y CEO</p>
+              <div className="p-3 sm:p-4 border-b bg-teal-50/50">
+                <div className="flex justify-between items-start gap-2">
+                  <p className="font-semibold text-sm sm:text-base">{pr.title}</p>
+                  <p className="text-base sm:text-xl font-bold shrink-0">{formatMXN(pr.totalAmount)}</p>
                 </div>
-                <p className="text-xl font-bold shrink-0 ml-4">{formatMXN(pr.totalAmount)}</p>
+                <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+                  {pr.createdByName} · {CATEGORY_LABELS[pr.category] ?? pr.category} ·{' '}
+                  {formatDistanceToNow(new Date(pr.createdAt), { addSuffix: true, locale: es })}
+                </p>
+                <p className="text-xs text-muted-foreground mt-1">Aprobado por COO, Finanzas y CEO</p>
               </div>
 
               {/* Shareholder votes */}

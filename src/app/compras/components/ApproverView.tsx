@@ -109,15 +109,15 @@ export function ApproverView({
           {pendingPrs.map(pr => (
             <Card key={pr.id} className="border-2 border-primary/20">
               <CardContent className="p-0">
-                <div className="p-4 border-b bg-muted/30 flex justify-between items-start">
-                  <div>
-                    <p className="font-semibold">{pr.title}</p>
-                    <p className="text-sm text-muted-foreground mt-0.5">
-                      {pr.createdByName} · {CATEGORY_LABELS[pr.category] ?? pr.category} ·{' '}
-                      {formatDistanceToNow(new Date(pr.createdAt), { addSuffix: true, locale: es })}
-                    </p>
+                <div className="p-3 sm:p-4 border-b bg-muted/30">
+                  <div className="flex justify-between items-start gap-2">
+                    <p className="font-semibold text-sm sm:text-base">{pr.title}</p>
+                    <p className="text-base sm:text-xl font-bold shrink-0">{formatMXN(pr.totalAmount)}</p>
                   </div>
-                  <p className="text-xl font-bold shrink-0 ml-4">{formatMXN(pr.totalAmount)}</p>
+                  <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+                    {pr.createdByName} · {CATEGORY_LABELS[pr.category] ?? pr.category} ·{' '}
+                    {formatDistanceToNow(new Date(pr.createdAt), { addSuffix: true, locale: es })}
+                  </p>
                 </div>
 
                 {/* Items summary */}
@@ -154,36 +154,39 @@ export function ApproverView({
                 )}
 
                 {/* Actions */}
-                <div className="p-3 flex gap-2">
+                <div className="p-3 flex flex-col sm:flex-row gap-2">
                   <Button
                     variant="outline"
                     size="sm"
                     onClick={() => setDetailPr(pr)}
-                    className="mr-auto"
+                    className="sm:mr-auto text-xs sm:text-sm"
                   >
                     <MessageSquare className="h-4 w-4 mr-1" />
-                    Ver detalle / comentar
+                    Ver detalle
                   </Button>
-                  <Button
-                    size="sm"
-                    variant="destructive"
-                    onClick={() => setRejectingPr(pr)}
-                    disabled={approvingId === pr.id}
-                  >
-                    <XCircle className="h-4 w-4 mr-1" />
-                    Rechazar
-                  </Button>
-                  <Button
-                    size="sm"
-                    onClick={() => handleApprove(pr)}
-                    disabled={approvingId === pr.id}
-                    className="bg-green-600 hover:bg-green-700 text-white"
-                  >
-                    {approvingId === pr.id
-                      ? <Loader2 className="h-4 w-4 animate-spin" />
-                      : <CheckCircle className="h-4 w-4 mr-1" />}
-                    Aprobar
-                  </Button>
+                  <div className="flex gap-2">
+                    <Button
+                      size="sm"
+                      variant="destructive"
+                      onClick={() => setRejectingPr(pr)}
+                      disabled={approvingId === pr.id}
+                      className="flex-1 sm:flex-none"
+                    >
+                      <XCircle className="h-4 w-4 mr-1" />
+                      Rechazar
+                    </Button>
+                    <Button
+                      size="sm"
+                      onClick={() => handleApprove(pr)}
+                      disabled={approvingId === pr.id}
+                      className="bg-green-600 hover:bg-green-700 text-white flex-1 sm:flex-none"
+                    >
+                      {approvingId === pr.id
+                        ? <Loader2 className="h-4 w-4 animate-spin" />
+                        : <CheckCircle className="h-4 w-4 mr-1" />}
+                      Aprobar
+                    </Button>
+                  </div>
                 </div>
               </CardContent>
             </Card>
