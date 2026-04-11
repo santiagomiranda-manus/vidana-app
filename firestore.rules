@@ -244,13 +244,16 @@ service cloud.firestore {
         request.resource.data.keys().hasAll(['surveyId', 'companyId', 'submittedAt', 'answers'])
         // surveyId must match the parent document path
         && request.resource.data.surveyId == surveyId
-        // answers must be a map with at least 1 entry
+        // answers must be a map with at least 1 entry, max 50 answers
         && request.resource.data.answers is map
         && request.resource.data.answers.size() >= 1
-        // Limit document size (prevent abuse with massive payloads)
+        && request.resource.data.answers.size() <= 50
+        // Limit field count (prevent extra field injection)
         && request.resource.data.keys().size() <= 6
         // submittedAt must be a string (ISO date)
-        && request.resource.data.submittedAt is string;
+        && request.resource.data.submittedAt is string
+        // Limit document size to 10KB (prevent storage abuse)
+        && request.resource.size() < 10 * 1024;
       allow list, get: if request.auth != null && isUserAdmin(request.auth.uid);
       allow update, delete: if false;
     }
