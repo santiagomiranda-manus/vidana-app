@@ -29,7 +29,7 @@ export function CategoryPills({ categories, active, onSelect, counts }: Category
               key={cat}
               onClick={() => onSelect(cat)}
               className={cn(
-                'shrink-0 snap-start rounded-full px-4 py-2 text-sm font-medium transition-colors whitespace-nowrap',
+                'shrink-0 snap-start rounded-full px-4 py-2 text-sm font-medium transition-all whitespace-nowrap active:scale-95',
                 isActive
                   ? 'bg-foreground text-background shadow-sm'
                   : 'bg-muted/50 text-foreground hover:bg-muted'

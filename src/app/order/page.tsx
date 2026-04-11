@@ -1,10 +1,11 @@
 'use client';
 
 import { useState, useMemo, useRef } from 'react';
-import { doc, collection, query, where } from 'firebase/firestore';
+import Image from 'next/image';
+import { doc, collection, query, where, orderBy, limit } from 'firebase/firestore';
 import { useUser, useFirebase, useMemoFirebase, useDoc, useCollection } from '@/firebase';
-import type { UserProfile, Company, MenuItem, MenuSchedule } from '@/lib/types';
-import { Skeleton } from '@/components/ui/skeleton';
+import type { UserProfile, Company, MenuItem, MenuSchedule, Consumption } from '@/lib/types';
+
 import { MenuHero } from '@/components/order/menu-hero';
 import { CategoryPills } from '@/components/order/category-pills';
 import { MenuCard } from '@/components/order/menu-card';
@@ -46,24 +47,24 @@ function SkeletonCardGrid() {
   return (
     <div className="px-4 md:px-6 lg:px-8 space-y-4">
       {/* Hero skeleton */}
-      <Skeleton className="h-32 md:h-40 rounded-2xl" />
+      <div className="skeleton-shimmer h-32 md:h-40 rounded-2xl" />
       {/* Search skeleton */}
-      <Skeleton className="h-11 rounded-xl" />
+      <div className="skeleton-shimmer h-11 rounded-xl" />
       {/* Pills skeleton */}
       <div className="flex gap-2">
         {Array.from({ length: 5 }).map((_, i) => (
-          <Skeleton key={i} className="h-9 w-20 rounded-full shrink-0" />
+          <div key={i} className="skeleton-shimmer h-9 w-20 rounded-full shrink-0" />
         ))}
       </div>
       {/* Cards skeleton */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-4">
         {Array.from({ length: 8 }).map((_, i) => (
           <div key={i} className="rounded-2xl overflow-hidden bg-white shadow-sm">
-            <Skeleton className="aspect-[4/3] w-full" />
+            <div className="skeleton-shimmer aspect-[4/3] w-full" />
             <div className="p-3 space-y-2">
-              <Skeleton className="h-4 w-3/4" />
-              <Skeleton className="h-3 w-full" />
-              <Skeleton className="h-4 w-16" />
+              <div className="skeleton-shimmer h-4 w-3/4 rounded" />
+              <div className="skeleton-shimmer h-3 w-full rounded" />
+              <div className="skeleton-shimmer h-4 w-16 rounded" />
             </div>
           </div>
         ))}
@@ -134,6 +135,21 @@ export default function OrderPage() {
   );
   const { data: allMenuItems, isLoading: itemsLoading } = useCollection<MenuItem>(menuItemsQuery);
 
+  // 6b. Fetch recent portal consumptions for reorder + popular
+  const recentOrdersQuery = useMemoFirebase(
+    () => firestore && companyId && user
+      ? query(
+          collection(firestore, `companies/${companyId}/consumptions`),
+          where('employeeId', '==', user.uid),
+          where('source', '==', 'portal'),
+          orderBy('timestamp', 'desc'),
+          limit(5)
+        )
+      : null,
+    [firestore, companyId, user]
+  );
+  const { data: recentOrders } = useCollection<Consumption>(recentOrdersQuery);
+
   // 7. Filter to only items in active schedules
   const menuItems = useMemo(() => {
     if (!allMenuItems) return [];
@@ -164,6 +180,36 @@ export default function OrderPage() {
     }
     return counts;
   }, [menuItems]);
+
+  // Recent items for "Pedir de nuevo"
+  const recentItems = useMemo(() => {
+    if (!recentOrders || !allMenuItems) return [];
+    const seen = new Set<string>();
+    const items: MenuItem[] = [];
+    for (const order of recentOrders) {
+      for (const oi of order.items ?? []) {
+        if (!seen.has(oi.itemId) && items.length < 3) {
+          seen.add(oi.itemId);
+          const menuItem = allMenuItems.find(m => m.id === oi.itemId);
+          if (menuItem) items.push(menuItem);
+        }
+      }
+    }
+    return items;
+  }, [recentOrders, allMenuItems]);
+
+  // Popular items based on order frequency
+  const popularItemIds = useMemo(() => {
+    if (!recentOrders) return new Set<string>();
+    const counts = new Map<string, number>();
+    for (const order of recentOrders) {
+      for (const oi of order.items ?? []) {
+        counts.set(oi.itemId, (counts.get(oi.itemId) ?? 0) + oi.quantity);
+      }
+    }
+    const sorted = Array.from(counts.entries()).sort((a, b) => b[1] - a[1]).slice(0, 3);
+    return new Set(sorted.map(([id]) => id));
+  }, [recentOrders]);
 
   // State
   const [activeCategory, setActiveCategory] = useState('Todos');
@@ -260,6 +306,49 @@ export default function OrderPage() {
         </div>
       )}
 
+      {/* Personalized greeting */}
+      {userProfile?.name && (
+        <div className="px-4 pt-3">
+          <p className="text-lg font-bold">Hola, {userProfile.name.split(' ')[0]}</p>
+          <p className="text-sm text-muted-foreground">
+            {(() => {
+              const hour = new Date().getHours();
+              if (hour < 12) return 'Buenos días, ¿qué se te antoja?';
+              if (hour < 18) return 'Buenas tardes, ¿qué se te antoja?';
+              return 'Buenas noches, ¿qué se te antoja?';
+            })()}
+          </p>
+        </div>
+      )}
+
+      {/* Pedir de nuevo — quick reorder */}
+      {recentItems.length > 0 && (
+        <div className="px-4">
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">Pedir de nuevo</p>
+          <div className="flex gap-3 overflow-x-auto pb-2 -mx-1 px-1">
+            {recentItems.map(item => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => handleTapItem(item)}
+                className="flex items-center gap-2.5 bg-muted/30 rounded-full pl-1 pr-4 py-1 shrink-0 hover:bg-muted/50 active:scale-95 transition-all"
+              >
+                <div className="h-9 w-9 rounded-full overflow-hidden bg-muted shrink-0">
+                  {item.imageUrl ? (
+                    <Image src={item.imageUrl} alt={item.name} width={36} height={36} className="h-full w-full object-cover" />
+                  ) : (
+                    <div className="h-full w-full flex items-center justify-center">
+                      <UtensilsCrossed size={14} className="text-muted-foreground/40" />
+                    </div>
+                  )}
+                </div>
+                <span className="text-sm font-medium whitespace-nowrap">{item.name}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="px-4 md:px-6 lg:px-8 space-y-3">
       {menuItems.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-16 text-center">
@@ -326,6 +415,7 @@ export default function OrderPage() {
                         key={item.id}
                         menuItem={item}
                         onTap={() => handleTapItem(item)}
+                        popular={popularItemIds.has(item.id)}
                       />
                     ))}
                   </div>
@@ -339,6 +429,7 @@ export default function OrderPage() {
                   key={item.id}
                   menuItem={item}
                   onTap={() => handleTapItem(item)}
+                  popular={popularItemIds.has(item.id)}
                 />
               ))}
             </div>

@@ -115,8 +115,6 @@ export default function OrderDetailPage({
     );
   }
 
-  const isPending = order.status === 'pending';
-
   // Track status transitions for animation
   const prevStatusRef = useRef(order.status);
   const [showCompletedAnim, setShowCompletedAnim] = useState(false);
@@ -151,26 +149,49 @@ export default function OrderDetailPage({
         </h1>
       </div>
 
-      {/* Status banner */}
-      <div
-        className={`w-full rounded-2xl px-4 py-3.5 text-center font-semibold text-sm transition-colors duration-500 ${
-          isPending
-            ? 'bg-amber-50 text-amber-800 border border-amber-200'
-            : 'bg-green-50 text-green-800 border border-green-200'
-        }`}
-      >
-        <span className="flex items-center justify-center gap-2">
-          {!isPending && (
-            <motion.span
-              initial={{ scale: 0 }}
-              animate={{ scale: 1 }}
-              transition={{ type: 'spring', stiffness: 300, damping: 20 }}
-            >
-              <Check className="w-4 h-4" />
-            </motion.span>
-          )}
-          {isPending ? 'Recibido — En preparaci\u00F3n' : 'Completado'}
-        </span>
+      {/* Order Status Timeline */}
+      <div className="mb-6">
+        {(() => {
+          const hasCompletedItems = order.completedItems && Object.values(order.completedItems).some(v => v);
+          const isCompleted = order.status === 'completed';
+          const isPreparing = !isCompleted && hasCompletedItems;
+
+          const steps = [
+            { label: 'Recibido', done: true },
+            { label: 'Preparando', done: isPreparing || isCompleted },
+            { label: 'Listo', done: isCompleted },
+          ];
+
+          return (
+            <div className="flex items-center gap-0">
+              {steps.map((step, i) => (
+                <div key={step.label} className="flex items-center flex-1">
+                  <div className="flex flex-col items-center flex-1">
+                    <div className={`h-8 w-8 rounded-full flex items-center justify-center text-xs font-bold transition-colors ${
+                      step.done
+                        ? 'bg-green-500 text-white'
+                        : i === steps.findIndex(s => !s.done)
+                          ? 'bg-primary text-white animate-pulse'
+                          : 'bg-muted text-muted-foreground'
+                    }`}>
+                      {step.done ? '\u2713' : i + 1}
+                    </div>
+                    <span className={`text-xs mt-1.5 font-medium ${
+                      step.done ? 'text-green-600' : 'text-muted-foreground'
+                    }`}>
+                      {step.label}
+                    </span>
+                  </div>
+                  {i < steps.length - 1 && (
+                    <div className={`h-0.5 flex-1 -mx-1 transition-colors ${
+                      steps[i + 1].done ? 'bg-green-500' : 'bg-muted'
+                    }`} />
+                  )}
+                </div>
+              ))}
+            </div>
+          );
+        })()}
       </div>
 
       {/* Completion celebration overlay */}

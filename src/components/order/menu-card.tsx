@@ -9,9 +9,10 @@ import { useToast } from '@/hooks/use-toast';
 interface MenuCardProps {
   menuItem: MenuItem;
   onTap: () => void;
+  popular?: boolean;
 }
 
-export function MenuCard({ menuItem, onTap }: MenuCardProps) {
+export function MenuCard({ menuItem, onTap, popular }: MenuCardProps) {
   const isUnavailable = menuItem.available === false;
   const hasModifiers = menuItem.modifiers && menuItem.modifiers.length > 0;
   const cart = useCart();
@@ -31,7 +32,7 @@ export function MenuCard({ menuItem, onTap }: MenuCardProps) {
   return (
     <div
       onClick={isUnavailable ? undefined : onTap}
-      className={`group relative flex flex-col bg-white rounded-2xl shadow-sm overflow-hidden text-left transition-all duration-200 hover:shadow-md ${isUnavailable ? 'cursor-not-allowed' : 'cursor-pointer'}`}
+      className={`group relative flex flex-col bg-white rounded-2xl shadow-sm overflow-hidden text-left transition-all duration-200 hover:shadow-md active:scale-[0.97] ${isUnavailable ? 'cursor-not-allowed' : 'cursor-pointer'}`}
     >
       {/* 4:3 image area */}
       <div className="relative w-full aspect-[4/3] bg-gradient-to-br from-muted to-muted/60">
@@ -46,6 +47,13 @@ export function MenuCard({ menuItem, onTap }: MenuCardProps) {
         ) : (
           <div className="absolute inset-0 flex items-center justify-center">
             <UtensilsCrossed size={32} className="text-muted-foreground/40" />
+          </div>
+        )}
+
+        {/* Popular badge */}
+        {popular && (
+          <div className="absolute top-2 left-2 z-10 bg-orange-500 text-white text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full shadow-sm">
+            Popular
           </div>
         )}
 
