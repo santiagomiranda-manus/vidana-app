@@ -1014,3 +1014,34 @@ export const sendPurchaseReminders = onSchedule(
     }
   }
 );
+
+// --- Survey Response Rate Limiting (duplicate fingerprint within 24h) ---
+
+export const onSurveyResponseCreate = onDocumentCreated(
+  'surveys/{surveyId}/responses/{responseId}',
+  async (event) => {
+    const data = event.data?.data();
+    if (!data?.deviceFingerprint) return; // no fingerprint → allow (backwards compat)
+
+    const db = getFirestore();
+    const surveyId = event.params.surveyId;
+    const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+
+    try {
+      const dupes = await db
+        .collection(`surveys/${surveyId}/responses`)
+        .where('deviceFingerprint', '==', data.deviceFingerprint)
+        .where('submittedAt', '>', cutoff)
+        .get();
+
+      // More than 1 means this is a duplicate — delete the newest one (the one that just triggered)
+      if (dupes.size > 1) {
+        console.log(`[survey-rate-limit] Duplicate fingerprint in survey ${surveyId}, deleting response ${event.params.responseId}`);
+        await event.data?.ref.delete();
+      }
+    } catch (err) {
+      // Index may not exist yet — log but don't block
+      console.warn('[survey-rate-limit] Query failed (index may be missing):', err);
+    }
+  }
+);
