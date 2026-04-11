@@ -309,7 +309,7 @@ export default function RecetasPage() {
           subtitle={selectedCompany?.name}
           action={
             <Select value={selectedCompanyId} onValueChange={handleCompanyChange}>
-              <SelectTrigger className="w-44 h-8 text-sm">
+              <SelectTrigger className="w-full sm:w-44 h-8 text-sm">
                 <SelectValue placeholder="Seleccionar empresa" />
               </SelectTrigger>
               <SelectContent>

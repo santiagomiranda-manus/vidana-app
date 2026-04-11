@@ -117,7 +117,7 @@ export default function SurveyResultsPage() {
       <AppShell>
         <div className="p-6 lg:p-8 max-w-4xl mx-auto">
           <SkeletonPageHeader />
-          <div className="grid grid-cols-3 gap-4 mb-8">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
             {[0, 1, 2].map(i => (
               <div key={i} className="h-24 rounded-xl bg-muted/30 animate-pulse" />
             ))}

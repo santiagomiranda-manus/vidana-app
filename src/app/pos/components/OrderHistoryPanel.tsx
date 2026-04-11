@@ -91,7 +91,7 @@ export const OrderHistoryPanel: FC<OrderHistoryPanelProps> = ({ consumptions, co
         </CollapsibleTrigger>
         <CollapsibleContent>
           <CardContent className="pt-0 space-y-4">
-            <div className="grid grid-cols-3 gap-2 text-center">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-center">
               {(['cash', 'card', 'transfer'] as const).map(m => {
                 const Icon = METHOD_ICONS[m];
                 return (

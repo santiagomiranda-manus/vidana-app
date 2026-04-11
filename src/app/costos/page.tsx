@@ -547,7 +547,7 @@ export default function CostosPage() {
                 <Plus className="h-4 w-4 mr-1" />Agregar Gasto
               </Button>
               <Select value={filterCompanyId} onValueChange={setFilterCompanyId}>
-                <SelectTrigger className="w-44 h-8 text-sm"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="w-full sm:w-44 h-8 text-sm"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">Todas las cocinas</SelectItem>
                   {(companies || []).map(c => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
@@ -639,7 +639,7 @@ export default function CostosPage() {
           </StaggerItem>
         </StaggerChildren>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-10">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-5 mb-10">
           <Card className="md:col-span-1 shadow-card rounded-xl hover:shadow-card-hover transition-all duration-200">
             <CardHeader><CardTitle className="text-sm">Distribución de Costos</CardTitle></CardHeader>
             <CardContent>

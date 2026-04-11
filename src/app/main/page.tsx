@@ -151,7 +151,7 @@ export default function MainPage() {
   const companySelector = (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" className="w-44 justify-start h-8 text-sm border-border/60">
+        <Button variant="outline" className="w-full sm:w-44 justify-start h-8 text-sm border-border/60">
           <Building className="mr-2 h-3.5 w-3.5 shrink-0" />
           <span className="truncate">{company?.name}</span>
           <ChevronDown className="ml-auto h-3.5 w-3.5 shrink-0" />

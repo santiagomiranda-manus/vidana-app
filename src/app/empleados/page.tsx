@@ -272,7 +272,7 @@ export default function EmpleadosPage() {
           action={
             <div className="flex items-center gap-2">
               <Select value={activeCompanyId} onValueChange={setSelectedCompanyId}>
-                <SelectTrigger className="w-44 h-8 text-sm">
+                <SelectTrigger className="w-full sm:w-44 h-8 text-sm">
                   <SelectValue placeholder="Seleccionar cocina" />
                 </SelectTrigger>
                 <SelectContent>

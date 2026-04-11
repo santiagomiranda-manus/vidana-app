@@ -178,8 +178,8 @@ export default function EncuestasPage() {
           </TabsContent>
 
           <TabsContent value="encuestas" className="mt-6">
-            <div className="rounded-xl border bg-card shadow-card overflow-hidden">
-              <table className="w-full text-sm">
+            <div className="rounded-xl border bg-card shadow-card overflow-x-auto">
+              <table className="w-full text-sm min-w-[600px]">
                 <thead>
                   <tr className="border-b bg-muted/30">
                     <th className="text-left px-4 py-2 font-medium text-muted-foreground">Nombre</th>

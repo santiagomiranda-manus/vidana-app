@@ -74,7 +74,7 @@ export function ApproverView({
   return (
     <div>
       {/* Summary stats */}
-      <div className="grid grid-cols-3 gap-3 mb-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
         <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-center">
           <p className="text-2xl font-bold text-amber-700">{pendingPrs.length}</p>
           <p className="text-xs text-muted-foreground mt-1">Pendientes</p>
@@ -121,8 +121,8 @@ export function ApproverView({
                 </div>
 
                 {/* Items summary */}
-                <div className="p-4 border-b">
-                  <table className="w-full text-sm">
+                <div className="p-4 border-b overflow-x-auto">
+                  <table className="w-full text-sm min-w-[400px]">
                     <thead>
                       <tr className="text-xs text-muted-foreground">
                         <th className="text-left pb-1">Descripción</th>

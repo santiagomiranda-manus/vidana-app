@@ -317,7 +317,7 @@ export default function FacturacionPage() {
           action={
             <div className="flex items-center gap-2">
               <Select value={selectedMonth} onValueChange={setSelectedMonth}>
-                <SelectTrigger className="w-44 h-8 text-sm"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="w-full sm:w-44 h-8 text-sm"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {monthOptions.map(o => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
                 </SelectContent>
@@ -339,7 +339,7 @@ export default function FacturacionPage() {
         />
 
         {/* Summary KPIs */}
-        <StaggerChildren className="grid grid-cols-2 md:grid-cols-4 gap-5 mb-8">
+        <StaggerChildren className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-5 mb-8">
           <StaggerItem><KpiCard label="Total Comidas"   value={totalMeals.toLocaleString()} variant="default" loading={consumptionsLoading} /></StaggerItem>
           <StaggerItem><KpiCard label="Total Facturado" value={fmt(totalBilled)}            variant="success" loading={consumptionsLoading} /></StaggerItem>
           <StaggerItem><KpiCard label="Cocinas"         value={(companies ?? []).length}    variant="default" /></StaggerItem>

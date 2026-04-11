@@ -105,19 +105,20 @@ const ConfiguracionDashboard: FC = () => {
     return (
         <div className="p-6 lg:p-8 max-w-5xl mx-auto">
             <PageHeader title="Configuración" subtitle="Empresas, menús y usuarios" />
-            <div className="flex gap-8">
-                {/* Vertical nav list */}
-                <div className="w-44 shrink-0">
-                    <nav className="space-y-1">
+            <div className="flex flex-col md:flex-row gap-4 md:gap-8">
+                {/* Mobile: horizontal scrollable tabs. Desktop: vertical sidebar */}
+                <div className="md:w-44 md:shrink-0">
+                    <nav className="flex md:flex-col gap-1 overflow-x-auto pb-2 md:pb-0 md:space-y-1 -mx-1 px-1">
                         {TABS.map(tab => (
                             <button
                                 key={tab.value}
                                 onClick={() => setActiveTab(tab.value)}
                                 className={cn(
-                                    'w-full text-left px-3 py-2 text-sm rounded-md transition-colors border-l-2',
+                                    'whitespace-nowrap px-3 py-2 text-sm rounded-md transition-colors shrink-0',
+                                    'md:w-full md:text-left md:border-l-2',
                                     activeTab === tab.value
-                                        ? 'bg-primary/5 text-primary font-medium border-primary pl-[10px]'
-                                        : 'text-muted-foreground hover:bg-muted hover:text-foreground border-transparent pl-[10px]'
+                                        ? 'bg-primary/5 text-primary font-medium md:border-primary md:pl-[10px]'
+                                        : 'text-muted-foreground hover:bg-muted hover:text-foreground md:border-transparent md:pl-[10px]'
                                 )}
                             >
                                 {tab.label}
