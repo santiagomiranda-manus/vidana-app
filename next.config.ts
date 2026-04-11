@@ -5,6 +5,8 @@ const nextConfig: NextConfig = {
   // Force Node.js to resolve Firebase using its `node` export instead of
   // Turbopack loading the browser bundle, which calls localStorage at module level.
   serverExternalPackages: ['firebase', '@firebase/auth', '@firebase/firestore', '@firebase/app'],
+  // Hide Next.js version from response headers (X-Powered-By)
+  poweredByHeader: false,
   typescript: {
     ignoreBuildErrors: false,
   },
