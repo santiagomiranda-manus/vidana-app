@@ -17,3 +17,5 @@ env:
     value: studio-2129569698-d805d.firebasestorage.app
   - variable: NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID
     value: "650074038837"
+  - variable: NEXT_PUBLIC_GA_MEASUREMENT_ID
+    value: G-5XQXVXJ88Y
