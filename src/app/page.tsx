@@ -553,6 +553,16 @@ export default function LandingPage() {
             </Link>
           </div>
 
+          <div className="flex items-center gap-4 text-xs text-white/40">
+            <Link href="/privacidad" className="transition hover:text-white/70">
+              Aviso de Privacidad
+            </Link>
+            <span>·</span>
+            <Link href="/terminos" className="transition hover:text-white/70">
+              T&eacute;rminos y Condiciones
+            </Link>
+          </div>
+
           <p className="text-xs text-white/50" style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
             &copy; 2022&ndash;2026 Vidana. Todos los derechos reservados.
           </p>

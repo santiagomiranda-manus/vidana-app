@@ -3,6 +3,8 @@ import { GeistSans } from 'geist/font/sans';
 import { GeistMono } from 'geist/font/mono';
 import { FirebaseProviderWrapper } from '@/components/firebase-provider-wrapper';
 import { Toaster } from '@/components/ui/toaster';
+import { GoogleAnalytics } from '@/components/google-analytics';
+import { CookieConsent } from '@/components/cookie-consent';
 import './globals.css';
 
 export const viewport = {
@@ -91,9 +93,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
       </head>
       <body className="font-sans antialiased">
+        <GoogleAnalytics />
         <FirebaseProviderWrapper>
           {children}
           <Toaster />
+          <CookieConsent />
         </FirebaseProviderWrapper>
       </body>
     </html>
