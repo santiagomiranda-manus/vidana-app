@@ -234,7 +234,7 @@ export default function RecetasPage() {
   );
 
   // ── Page loading state ───────────────────────────────────────────────────
-  const pageIsLoading = userLoading || profileLoading || companiesLoading;
+  const pageIsLoading = userLoading || profileLoading;
 
   // ─── Loading screen ──────────────────────────────────────────────────────
   if (pageIsLoading && !loadTimeout) {

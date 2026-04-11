@@ -230,7 +230,7 @@ export default function EmpleadosPage() {
 
   if (!userLoading && !user) return null;
 
-  if (userLoading || profileLoading || companiesLoading) {
+  if (userLoading || profileLoading) {
     return (
       <AppShell>
         <div className="p-6 lg:p-8 max-w-6xl mx-auto">

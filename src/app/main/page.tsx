@@ -120,7 +120,7 @@ export default function MainPage() {
     return null;
   }
 
-  if (userLoading || !user || companiesLoading || profileLoading || !selectedCompanyId || !company || !allCompanies) {
+  if (userLoading || !user || profileLoading) {
     return (
       <AppShell>
         <main className="container mx-auto p-4 sm:p-6 md:p-8">
@@ -148,12 +148,12 @@ export default function MainPage() {
     );
   }
 
-  const companySelector = (
+  const companySelector = allCompanies && allCompanies.length > 0 ? (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="outline" className="w-full sm:w-44 justify-start h-8 text-sm border-border/60">
           <Building className="mr-2 h-3.5 w-3.5 shrink-0" />
-          <span className="truncate">{company?.name}</span>
+          <span className="truncate">{company?.name ?? 'Cargando...'}</span>
           <ChevronDown className="ml-auto h-3.5 w-3.5 shrink-0" />
         </Button>
       </DropdownMenuTrigger>
@@ -165,12 +165,18 @@ export default function MainPage() {
         ))}
       </DropdownMenuContent>
     </DropdownMenu>
-  );
+  ) : null;
 
   return (
     <AppShell>
       <main className="container mx-auto p-4 sm:p-6 md:p-8">
         <PageHeader title="Registros" subtitle={company?.name ?? ''} action={companySelector} />
+        {!selectedCompanyId || !company ? (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <div className="lg:col-span-2"><Skeleton className="h-64 w-full rounded-lg" /></div>
+            <div><Skeleton className="h-64 w-full rounded-lg" /></div>
+          </div>
+        ) : (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           <div className="lg:col-span-2 space-y-8">
             <EmployeeSearch companyId={selectedCompanyId} company={company} />
@@ -186,6 +192,7 @@ export default function MainPage() {
             />
           </div>
         </div>
+        )}
       </main>
     </AppShell>
   );

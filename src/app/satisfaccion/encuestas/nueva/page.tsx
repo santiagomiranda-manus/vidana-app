@@ -129,7 +129,7 @@ export default function NuevaEncuestaPage() {
     }
   };
 
-  const isLoading = userLoading || profileLoading || companiesLoading;
+  const isLoading = userLoading || profileLoading;
 
   if (isLoading) {
     return (

@@ -251,7 +251,7 @@ export default function FacturacionPage() {
   // Auth flash guard
   if (!userLoading && !user) return null;
 
-  const pageIsLoading = userLoading || profileLoading || companiesLoading;
+  const pageIsLoading = userLoading || profileLoading;
   if (pageIsLoading) {
     return (
       <AppShell>

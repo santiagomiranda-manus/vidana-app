@@ -77,7 +77,7 @@ export default function EncuestasPage() {
     if (!userLoading && !user) router.push('/login');
   }, [user, userLoading, router]);
 
-  const isLoading = userLoading || profileLoading || surveysLoading || companiesLoading || responsesLoading;
+  const isLoading = userLoading || profileLoading;
 
   if (isLoading) {
     return (

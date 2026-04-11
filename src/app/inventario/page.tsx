@@ -133,7 +133,7 @@ export default function InventarioPage() {
     return result;
   }, [ingredients, movements, lookbackDays]);
 
-  const pageIsLoading = userLoading || profileLoading || companiesLoading;
+  const pageIsLoading = userLoading || profileLoading;
   const suppliersList = (suppliers ?? []).filter((s): s is Supplier & { id: string } => !!s.id);
   const ingredientsList = (ingredients ?? []).filter((i): i is Ingredient & { id: string } => !!i.id);
 

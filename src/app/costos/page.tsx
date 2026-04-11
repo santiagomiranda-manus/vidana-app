@@ -492,7 +492,7 @@ export default function CostosPage() {
   // Auth flash guard
   if (!userLoading && !user) return null;
 
-  const pageIsLoading = userLoading || profileLoading || companiesLoading;
+  const pageIsLoading = userLoading || profileLoading;
   if (pageIsLoading) return (
     <AppShell>
       <div className="p-6 lg:p-8 max-w-6xl mx-auto">
