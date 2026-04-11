@@ -15,11 +15,22 @@ export const viewport = {
 export const metadata: Metadata = {
   title: 'Vidana | Una experiencia de comedor corporativo más inteligente',
   description: 'Impulsada por tecnología, diseñada para tu gente. Comedores, cafeterías y micro markets corporativos en México. Más de 2 millones de comidas servidas a empresas líderes.',
-  keywords: ['comedor corporativo', 'comedores industriales', 'cafetería empresarial', 'micro market', 'alimentación corporativa', 'servicio de comedor', 'Vidana', 'México'],
+  keywords: ['comedor corporativo', 'comedores industriales', 'cafetería empresarial', 'micro market', 'alimentación corporativa', 'servicio de comedor', 'Vidana', 'México', 'comedor corporativo CDMX', 'servicio de alimentación empresarial'],
   metadataBase: new URL('https://vidana.com.mx'),
   alternates: {
     canonical: '/',
   },
+  icons: {
+    icon: [
+      { url: '/favicon.ico', sizes: '32x32' },
+      { url: '/icon.png', sizes: '64x64', type: 'image/png' },
+      { url: '/icon-192.png', sizes: '192x192', type: 'image/png' },
+    ],
+    apple: [
+      { url: '/apple-icon.png', sizes: '180x180', type: 'image/png' },
+    ],
+  },
+  manifest: '/manifest.webmanifest',
   openGraph: {
     title: 'Vidana | Una experiencia de comedor corporativo más inteligente',
     description: 'Impulsada por tecnología, diseñada para tu gente. Comedores, cafeterías y micro markets corporativos en México.',
