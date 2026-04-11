@@ -120,6 +120,7 @@ export interface Consumption {
   specialInstructions?: Record<string, string>;
   source?: 'pos' | 'portal';
   customerEmail?: string;
+  completedItems?: Record<string, boolean>; // key: "itemId_index" → true when item is prepared
 }
 
 export interface UserProfile {

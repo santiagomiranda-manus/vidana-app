@@ -194,7 +194,20 @@ const CommandDashboard: FC<CommandDashboardProps> = ({ isAdmin, defaultCompanyId
     prevPendingCount.current = current;
   }, [pendingOrders, muted]);
 
-  // ── Mark complete ──────────────────────────────────────────────────────────
+  // ── Toggle individual item completion ───────────────────────────────────────
+  const handleToggleItem = async (consumptionId: string, itemKey: string, completed: boolean) => {
+    if (!firestore || !selectedCompanyId || !consumptionId) return;
+    try {
+      await updateDoc(
+        doc(firestore, `companies/${selectedCompanyId}/consumptions/${consumptionId}`),
+        { [`completedItems.${itemKey}`]: completed }
+      );
+    } catch (error: unknown) {
+      toast({ variant: 'destructive', title: 'Error', description: error instanceof Error ? error.message : 'Error desconocido' });
+    }
+  };
+
+  // ── Mark entire order complete ────────────────────────────────────────────
   const handleComplete = async (consumptionId: string) => {
     if (!firestore || !selectedCompanyId || !consumptionId) return;
     try {
@@ -203,8 +216,8 @@ const CommandDashboard: FC<CommandDashboardProps> = ({ isAdmin, defaultCompanyId
         { status: 'completed', completedAt: new Date().toISOString() }
       );
       toast({ title: 'Orden completada', description: 'La orden fue marcada como completada.' });
-    } catch (error: any) {
-      toast({ variant: 'destructive', title: 'Error', description: error.message });
+    } catch (error: unknown) {
+      toast({ variant: 'destructive', title: 'Error', description: error instanceof Error ? error.message : 'Error desconocido' });
     }
   };
 
@@ -321,6 +334,7 @@ const CommandDashboard: FC<CommandDashboardProps> = ({ isAdmin, defaultCompanyId
                   key={order.id}
                   order={order}
                   onComplete={() => handleComplete(order.id!)}
+                  onToggleItem={(itemKey, completed) => handleToggleItem(order.id!, itemKey, completed)}
                 />
               ))}
             </div>
