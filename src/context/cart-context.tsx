@@ -115,6 +115,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const clearCart = useCallback(() => {
     setItems([]);
+    setScheduledFor(null);
+    setPaymentMethod('nomina');
+    setOrderType('eat_in');
+    try { localStorage.removeItem(STORAGE_KEY); } catch { /* ignore */ }
   }, []);
 
   const totalItems = items.reduce((sum, item) => sum + item.quantity, 0);

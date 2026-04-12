@@ -41,12 +41,6 @@ const nextConfig: NextConfig = {
       },
       {
         protocol: 'https',
-        hostname: '*.firebasestorage.app',
-        port: '',
-        pathname: '/**',
-      },
-      {
-        protocol: 'https',
         hostname: 'studio-2129569698-d805d.firebasestorage.app',
         port: '',
         pathname: '/**',

@@ -96,6 +96,20 @@ export default function OrderDetailPage({
 
   const isLoading = profileLoading || orderLoading;
 
+  // Track status transitions for animation (hooks must be before any returns)
+  const prevStatusRef = useRef<string | undefined>(undefined);
+  const [showCompletedAnim, setShowCompletedAnim] = useState(false);
+
+  useEffect(() => {
+    if (!order) return;
+    if (prevStatusRef.current === 'pending' && order.status === 'completed') {
+      setShowCompletedAnim(true);
+      const timer = setTimeout(() => setShowCompletedAnim(false), 3000);
+      return () => clearTimeout(timer);
+    }
+    prevStatusRef.current = order.status;
+  }, [order?.status, order]);
+
   if (isLoading) {
     return <DetailSkeleton />;
   }
@@ -114,19 +128,6 @@ export default function OrderDetailPage({
       </div>
     );
   }
-
-  // Track status transitions for animation
-  const prevStatusRef = useRef(order.status);
-  const [showCompletedAnim, setShowCompletedAnim] = useState(false);
-
-  useEffect(() => {
-    if (prevStatusRef.current === 'pending' && order.status === 'completed') {
-      setShowCompletedAnim(true);
-      const timer = setTimeout(() => setShowCompletedAnim(false), 3000);
-      return () => clearTimeout(timer);
-    }
-    prevStatusRef.current = order.status;
-  }, [order.status]);
 
   return (
     <motion.div

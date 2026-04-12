@@ -106,8 +106,8 @@ export default function ProfilePage() {
 
   // Logout handler
   const handleLogout = async () => {
-    cart.clearCart();
-    localStorage.removeItem('vidana_cart');
+    try { cart.clearCart(); } catch { /* ignore */ }
+    try { localStorage.removeItem('vidana_cart'); } catch { /* ignore */ }
     document.cookie = 'vidana_session=; path=/; max-age=0';
     await signOut(auth);
     router.replace('/login');
