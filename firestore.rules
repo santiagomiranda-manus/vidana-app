@@ -92,8 +92,9 @@ service cloud.firestore {
     match /users/{userId} {
       allow read: if request.auth != null;
       // Users can only create their own profile, and must include required fields
+      // companyId is optional — domain-based signups don't have it (admin assigns later)
       allow create: if isOwner(userId)
-                    && request.resource.data.keys().hasAll(['name', 'email', 'role', 'companyId'])
+                    && request.resource.data.keys().hasAll(['name', 'email', 'role'])
                     && request.resource.data.role in ['user', 'operations', 'customer'];
       allow update: if isOwner(userId) || isUserAdmin(request.auth.uid);
       allow delete: if false;
