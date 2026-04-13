@@ -1,11 +1,12 @@
 'use client';
 
-import { useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useFirebase, useCollection, useMemoFirebase, useUser, useDoc } from '@/firebase';
-import { collection, query, doc, where, collectionGroup } from 'firebase/firestore';
+import { collection, query, doc, where } from 'firebase/firestore';
 import { type Company, type Consumption, type UserProfile } from '@/lib/types';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { format, startOfMonth, subMonths, endOfMonth, addMonths } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { toZonedTime } from 'date-fns-tz';
@@ -35,6 +36,27 @@ export default function AdminDashboardPage() {
   );
   const { data: companies, isLoading: companiesLoading, error: companiesError } = useCollection<Company>(companiesQuery);
 
+  // ── Company selector (scopes consumptions query to one company) ───────────
+  const [selectedCompanyId, setSelectedCompanyId] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    return localStorage.getItem('admin_selectedCompanyId') ?? '';
+  });
+
+  useEffect(() => {
+    if (companies && companies.length > 0 && (!selectedCompanyId || !companies.some(c => c.id === selectedCompanyId))) {
+      setSelectedCompanyId(companies[0].id!);
+    }
+  }, [companies, selectedCompanyId]);
+
+  useEffect(() => {
+    if (selectedCompanyId) localStorage.setItem('admin_selectedCompanyId', selectedCompanyId);
+  }, [selectedCompanyId]);
+
+  const selectedCompany = useMemo(
+    () => (companies ?? []).find(c => c.id === selectedCompanyId),
+    [companies, selectedCompanyId]
+  );
+
   const now = useMemo(() => toZonedTime(new Date(), TZ), []);
   const monthStart = useMemo(() => startOfMonth(now).toISOString(), [now]);
   const sixMonthsAgo = useMemo(
@@ -42,11 +64,12 @@ export default function AdminDashboardPage() {
     [now]
   );
 
+  // Consumptions scoped to selected company (not collectionGroup)
   const consumptionsQuery = useMemoFirebase(
-    () => firestore
-      ? query(collectionGroup(firestore, 'consumptions'), where('timestamp', '>=', sixMonthsAgo))
+    () => firestore && selectedCompanyId
+      ? query(collection(firestore, `companies/${selectedCompanyId}/consumptions`), where('timestamp', '>=', sixMonthsAgo))
       : null,
-    [firestore, sixMonthsAgo]
+    [firestore, selectedCompanyId, sixMonthsAgo]
   );
   const { data: allConsumptions, isLoading: consumptionsLoading, error: consumptionsError } = useCollection<Consumption>(consumptionsQuery);
 
@@ -55,22 +78,19 @@ export default function AdminDashboardPage() {
   }, [user, userLoading, router]);
 
   const statsByCompany = useMemo(() => {
-    if (companiesLoading || !companies) return [];
-    // Only current month for KPI totals
-    const consumptions = (allConsumptions ?? []).filter(c => c.timestamp >= monthStart);
-    return companies.map(company => {
-      const cc = consumptions.filter(c => c.companyId === company.id && !c.voided);
-      const revenue = computeRevenue(cc, company, startOfMonth(now), now);
-      return {
-        id: company.id,
-        name: company.name,
-        mealPrice: company.mealPrice ?? 0,
-        dailyTarget: company.dailyTarget ?? 0,
-        mealsServed: cc.length,
-        revenue,
-      };
-    });
-  }, [companies, allConsumptions, companiesLoading, monthStart, now]);
+    if (!selectedCompany) return [];
+    // Only current month for KPI totals — data is already scoped to selectedCompanyId
+    const consumptions = (allConsumptions ?? []).filter(c => c.timestamp >= monthStart && !c.voided);
+    const revenue = computeRevenue(consumptions, selectedCompany, startOfMonth(now), now);
+    return [{
+      id: selectedCompany.id,
+      name: selectedCompany.name,
+      mealPrice: selectedCompany.mealPrice ?? 0,
+      dailyTarget: selectedCompany.dailyTarget ?? 0,
+      mealsServed: consumptions.length,
+      revenue,
+    }];
+  }, [selectedCompany, allConsumptions, monthStart, now]);
 
   const totals = useMemo(() =>
     statsByCompany.reduce(
@@ -86,9 +106,9 @@ export default function AdminDashboardPage() {
     [now]
   );
 
-  // Monthly aggregates for sparklines and delta badges
+  // Monthly aggregates for sparklines and delta badges (single company)
   const sparklineData = useMemo(() => {
-    if (!companies) return { meals: [] as { month: string; value: number }[], revenue: [] as { month: string; value: number }[] };
+    if (!selectedCompany) return { meals: [] as { month: string; value: number }[], revenue: [] as { month: string; value: number }[] };
     return MONTHS.reduce<{ meals: { month: string; value: number }[]; revenue: { month: string; value: number }[] }>(
       (acc, monthDate) => {
         const start = monthDate.toISOString();
@@ -96,10 +116,7 @@ export default function AdminDashboardPage() {
         const cons = (allConsumptions ?? []).filter(c => c.timestamp >= start && c.timestamp < end && !c.voided);
         const isCurrentMonth = start === monthStart;
         const to = isCurrentMonth ? now : endOfMonth(monthDate);
-        const monthRevenue = companies.reduce((total, company) => {
-          const companyCons = cons.filter(c => c.companyId === company.id);
-          return total + computeRevenue(companyCons, company, monthDate, to);
-        }, 0);
+        const monthRevenue = computeRevenue(cons, selectedCompany, monthDate, to);
         const monthLabel = format(monthDate, 'MMM', { locale: es });
         acc.meals.push({ month: monthLabel, value: cons.length });
         acc.revenue.push({ month: monthLabel, value: monthRevenue });
@@ -107,7 +124,7 @@ export default function AdminDashboardPage() {
       },
       { meals: [], revenue: [] }
     );
-  }, [allConsumptions, companies, MONTHS, monthStart, now]);
+  }, [allConsumptions, selectedCompany, MONTHS, monthStart, now]);
 
   // Delta: index 4 = previous month, index 5 = current month
   const prevMeals   = sparklineData.meals.at(-2)?.value   ?? 0;
@@ -161,6 +178,20 @@ export default function AdminDashboardPage() {
           title="Admin"
           subtitle={`Resumen mensual — ${monthLabel}`}
         />
+
+        <div className="flex items-center gap-3 mb-4">
+          <span className="text-sm text-muted-foreground">Empresa:</span>
+          <Select value={selectedCompanyId} onValueChange={setSelectedCompanyId}>
+            <SelectTrigger className="w-full sm:w-56">
+              <SelectValue placeholder="Seleccionar empresa..." />
+            </SelectTrigger>
+            <SelectContent>
+              {(companies ?? []).map(c => (
+                <SelectItem key={c.id} value={c.id!}>{c.name}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
 
         {/* Summary KPIs */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">

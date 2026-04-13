@@ -1,9 +1,9 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useFirebase, useCollection, useMemoFirebase, useUser, useDoc } from '@/firebase';
-import { collection, query, doc, collectionGroup, where, updateDoc } from 'firebase/firestore';
+import { collection, query, doc, where, updateDoc } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { type Company, type Consumption, type UserProfile } from '@/lib/types';
 import { Button } from '@/components/ui/button';
@@ -116,6 +116,22 @@ export default function FacturacionPage() {
   const [sendingCompanyId, setSendingCompanyId] = useState<string | null>(null);
   const [sendingAll, setSendingAll] = useState(false);
 
+  // Company selector — scope consumptions to one company (avoids collectionGroup scan)
+  const [selectedCompanyId, setSelectedCompanyId] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    return localStorage.getItem('facturacion_selectedCompanyId') ?? '';
+  });
+
+  useEffect(() => {
+    if (companies && companies.length > 0 && (!selectedCompanyId || !companies.some(c => c.id === selectedCompanyId))) {
+      setSelectedCompanyId(companies[0].id!);
+    }
+  }, [companies, selectedCompanyId]);
+
+  useEffect(() => {
+    if (selectedCompanyId) localStorage.setItem('facturacion_selectedCompanyId', selectedCompanyId);
+  }, [selectedCompanyId]);
+
   // Use Mexico City timezone so boundaries match how consumption timestamps are
   // recorded (toZonedTime ensures midnight MX = correct UTC offset).
   const monthStart = useMemo(() => {
@@ -130,14 +146,14 @@ export default function FacturacionPage() {
 
   const consumptionsRef = useMemoFirebase(
     () =>
-      firestore
+      firestore && selectedCompanyId
         ? query(
-            collectionGroup(firestore, 'consumptions'),
+            collection(firestore, `companies/${selectedCompanyId}/consumptions`),
             where('timestamp', '>=', monthStart),
             where('timestamp', '<', monthEnd)
           )
         : null,
-    [firestore, monthStart, monthEnd]
+    [firestore, selectedCompanyId, monthStart, monthEnd]
   );
   const { data: allConsumptions, isLoading: consumptionsLoading, error: consumptionsError } =
     useCollection<Consumption>(consumptionsRef);
@@ -299,14 +315,12 @@ export default function FacturacionPage() {
   const selectedMonthLabel =
     monthOptions.find((o) => o.value === selectedMonth)?.label ?? selectedMonth;
 
-  const totalBilled = (companies ?? []).reduce(
-    (sum, co) => sum + calcRevenue(co, byCompany[co.id] ?? [], selectedMonth),
-    0
-  );
+  const selectedCompany = (companies ?? []).find(c => c.id === selectedCompanyId);
+  const totalBilled = selectedCompany
+    ? calcRevenue(selectedCompany, byCompany[selectedCompany.id] ?? [], selectedMonth)
+    : 0;
   const totalMeals = (allConsumptions ?? []).filter((c) => !c.voided).length;
-  const paidCount = (companies ?? []).filter(
-    (co) => co.billingStatus?.[selectedMonth] === 'pagado'
-  ).length;
+  const paidCount = selectedCompany?.billingStatus?.[selectedMonth] === 'pagado' ? 1 : 0;
 
   return (
     <AppShell>
@@ -316,6 +330,12 @@ export default function FacturacionPage() {
           subtitle={selectedMonthLabel}
           action={
             <div className="flex items-center gap-2">
+              <Select value={selectedCompanyId} onValueChange={setSelectedCompanyId}>
+                <SelectTrigger className="w-full sm:w-44 h-8 text-sm"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {(companies || []).map(c => <SelectItem key={c.id} value={c.id!}>{c.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
               <Select value={selectedMonth} onValueChange={setSelectedMonth}>
                 <SelectTrigger className="w-full sm:w-44 h-8 text-sm"><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -342,14 +362,14 @@ export default function FacturacionPage() {
         <StaggerChildren className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-5 mb-8">
           <StaggerItem><KpiCard label="Total Comidas"   value={totalMeals.toLocaleString()} variant="default" loading={consumptionsLoading} /></StaggerItem>
           <StaggerItem><KpiCard label="Total Facturado" value={fmt(totalBilled)}            variant="success" loading={consumptionsLoading} /></StaggerItem>
-          <StaggerItem><KpiCard label="Cocinas"         value={(companies ?? []).length}    variant="default" /></StaggerItem>
-          <StaggerItem><KpiCard label="Pagadas"         value={paidCount}                   variant={paidCount === (companies ?? []).length && paidCount > 0 ? 'success' : 'warning'} /></StaggerItem>
+          <StaggerItem><KpiCard label="Empresa"          value={selectedCompany?.name ?? '—'} variant="default" /></StaggerItem>
+          <StaggerItem><KpiCard label="Estado"           value={paidCount > 0 ? 'Pagada' : 'Pendiente'} variant={paidCount > 0 ? 'success' : 'warning'} /></StaggerItem>
         </StaggerChildren>
 
-        {/* Per-company billing cards */}
-        <SectionLabel className="mb-5">Empresas</SectionLabel>
+        {/* Billing card for selected company */}
+        <SectionLabel className="mb-5">Detalle</SectionLabel>
         <StaggerChildren className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {(companies ?? []).map((company) => {
+          {(selectedCompany ? [selectedCompany] : []).map((company) => {
             const consumptions = byCompany[company.id] ?? [];
             const totalMealsForCompany = consumptions.length;
             const totalAmount = calcRevenue(company, consumptions, selectedMonth);

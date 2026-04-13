@@ -3,7 +3,7 @@
 import { useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { useUser, useFirebase, useCollection, useMemoFirebase, useDoc } from '@/firebase';
-import { collection, collectionGroup, doc, query, where } from 'firebase/firestore';
+import { collection, doc, query, where } from 'firebase/firestore';
 import {
   Settings, ClipboardList, AreaChart, Tablet,
   ChefHat, ShoppingCart, Package, BookOpen, TrendingDown, Receipt, FileCheck,
@@ -78,19 +78,17 @@ export default function SelectionPage() {
   const companyId = userProfile?.companyId;
 
   const isOperationsOrAbove = currentRole === 'admin' || currentRole === 'operations';
+  // Use the user's company, or first company for admin (avoids expensive collectionGroup scan)
+  const kpiCompanyId = companyId || companies?.[0]?.id;
   const consumptionsQuery = useMemoFirebase(
     () => {
-      if (!firestore || !userProfile) return null;
-      if (isOperationsOrAbove) {
-        return query(collectionGroup(firestore, 'consumptions'), where('timestamp', '>=', monthStart));
-      }
-      if (!companyId) return null;
+      if (!firestore || !userProfile || !kpiCompanyId) return null;
       return query(
-        collection(firestore, 'companies', companyId, 'consumptions'),
+        collection(firestore, `companies/${kpiCompanyId}/consumptions`),
         where('timestamp', '>=', monthStart)
       );
     },
-    [firestore, userProfile, isOperationsOrAbove, companyId, monthStart]
+    [firestore, userProfile, kpiCompanyId, monthStart]
   );
   const { data: allConsumptions, isLoading: consumptionsLoading } = useCollection<Consumption>(consumptionsQuery);
 

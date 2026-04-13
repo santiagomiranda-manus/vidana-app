@@ -56,19 +56,20 @@ export default function CostosPage() {
     firestore && user ? doc(firestore, `users/${user.uid}`) : null
   , [firestore, user]);
   const { data: userProfile, isLoading: profileLoading } = useDoc<UserProfile>(userProfileRef);
-  const isAdmin = isAdminRole(userProfile?.role);
 
   const companiesRef = useMemoFirebase(() =>
     firestore ? query(collection(firestore, 'companies')) : null
   , [firestore]);
   const { data: companies, isLoading: companiesLoading, error: companiesError } = useCollection<Company>(companiesRef);
 
-  const [filterCompanyId, setFilterCompanyId] = useState<string>('all');
+  // Default to user's company (non-admin) or first company (admin) to avoid collectionGroup scans
+  const defaultCompanyId = userProfile?.companyId || companies?.[0]?.id || '';
+  const [filterCompanyId, setFilterCompanyId] = useState<string>('');
+  const activeCompanyId = filterCompanyId || defaultCompanyId;
 
   const selectedCompanyThreshold = useMemo(() => {
-    if (filterCompanyId === 'all') return 35;
-    return companies?.find(c => c.id === filterCompanyId)?.targetFoodCostPct ?? 35;
-  }, [filterCompanyId, companies]);
+    return companies?.find(c => c.id === activeCompanyId)?.targetFoodCostPct ?? 35;
+  }, [activeCompanyId, companies]);
 
   // Month bounds — recomputed each render so they stay current across month boundaries
   const now = toZonedTime(new Date(), timeZone);
@@ -84,63 +85,67 @@ export default function CostosPage() {
     [now.getMonth(), now.getFullYear()]
   );
 
-  // Cross-company consumptions for current month
+  // Consumptions scoped to selected company
   const consumptionsRef = useMemoFirebase(() =>
-    firestore && isAdmin ? query(collectionGroup(firestore, 'consumptions'), where('timestamp', '>=', sixMonthsAgo)) : null
-  , [firestore, isAdmin, sixMonthsAgo]);
+    firestore && activeCompanyId
+      ? query(collection(firestore, `companies/${activeCompanyId}/consumptions`), where('timestamp', '>=', sixMonthsAgo))
+      : null
+  , [firestore, activeCompanyId, sixMonthsAgo]);
   const { data: allConsumptions, error: consumptionsError } = useCollection<Consumption>(consumptionsRef);
 
-  // Cross-company merma movements for current month
+  // Merma movements scoped to selected company
   const mermaRef = useMemoFirebase(() =>
-    firestore && isAdmin
-      ? query(collectionGroup(firestore, 'stockMovements'), where('type', '==', 'merma'), where('timestamp', '>=', sixMonthsAgo))
+    firestore && activeCompanyId
+      ? query(collection(firestore, `companies/${activeCompanyId}/stockMovements`), where('type', '==', 'merma'), where('timestamp', '>=', sixMonthsAgo))
       : null
-  , [firestore, isAdmin, sixMonthsAgo]);
+  , [firestore, activeCompanyId, sixMonthsAgo]);
   const { data: allMerma } = useCollection<StockMovement>(mermaRef);
 
-  // Cross-company received purchase orders for current month — filter by receivedAt (when food actually arrived)
+  // Received purchase orders scoped to selected company
   const purchaseOrdersRef = useMemoFirebase(() =>
-    firestore && isAdmin
-      ? query(collectionGroup(firestore, 'purchaseOrders'), where('status', '==', 'recibido'), where('receivedAt', '>=', sixMonthsAgo))
+    firestore && activeCompanyId
+      ? query(collection(firestore, `companies/${activeCompanyId}/purchaseOrders`), where('status', '==', 'recibido'), where('receivedAt', '>=', sixMonthsAgo))
       : null
-  , [firestore, isAdmin, sixMonthsAgo]);
+  , [firestore, activeCompanyId, sixMonthsAgo]);
   const { data: allPurchaseOrders } = useCollection<PurchaseOrder>(purchaseOrdersRef);
 
-  // Cross-company labor costs for current month
+  // Labor costs scoped to selected company
   const laborRef = useMemoFirebase(() =>
-    firestore && isAdmin ? query(collectionGroup(firestore, 'laborCosts'), where('weekStartDate', '>=', sixMonthsAgo.slice(0, 10))) : null
-  , [firestore, isAdmin, sixMonthsAgo]);
+    firestore && activeCompanyId
+      ? query(collection(firestore, `companies/${activeCompanyId}/laborCosts`), where('weekStartDate', '>=', sixMonthsAgo.slice(0, 10)))
+      : null
+  , [firestore, activeCompanyId, sixMonthsAgo]);
   const { data: allLaborCosts } = useCollection<LaborCost>(laborRef);
 
-  // All employees (not filtering by active — computeMonthlyLaborCost handles that via startDate/endDate)
+  // Staff scoped to selected company
   const staffRef = useMemoFirebase(() =>
-    firestore && isAdmin
-      ? query(collectionGroup(firestore, 'staff'))
+    firestore && activeCompanyId
+      ? query(collection(firestore, `companies/${activeCompanyId}/staff`))
       : null,
-    [firestore, isAdmin]
+    [firestore, activeCompanyId]
   );
   const { data: allStaff } = useCollection(staffRef);
 
-  // All active bonuses
+  // Active bonuses scoped to selected company (bonuses are nested under staff/{id}/bonuses, so collectionGroup is required but scoped by companyId)
   const bonusesRef = useMemoFirebase(() =>
-    firestore && isAdmin
-      ? query(collectionGroup(firestore, 'bonuses'), where('active', '==', true))
+    firestore && activeCompanyId
+      ? query(collectionGroup(firestore, 'bonuses'), where('companyId', '==', activeCompanyId), where('active', '==', true))
       : null,
-    [firestore, isAdmin]
+    [firestore, activeCompanyId]
   );
   const { data: allBonuses } = useCollection(bonusesRef);
 
-  // Cross-company operational costs — fetch all months in the 6-month window
+  // Operational costs scoped to selected company
   const sixMonthsAgoKey = useMemo(() => {
     const d = subMonths(now, 5);
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
   }, [now.getMonth(), now.getFullYear()]);
 
   const operationalCostsRef = useMemoFirebase(() =>
-    firestore && isAdmin
-      ? query(collectionGroup(firestore, 'operationalCosts'), where('month', '>=', sixMonthsAgoKey))
+    firestore && activeCompanyId
+      ? query(collection(firestore, `companies/${activeCompanyId}/operationalCosts`), where('month', '>=', sixMonthsAgoKey))
       : null,
-    [firestore, isAdmin, sixMonthsAgoKey]
+    [firestore, activeCompanyId, sixMonthsAgoKey]
   );
   const { data: allOperationalCosts } = useCollection<OperationalCost>(operationalCostsRef);
 
@@ -209,11 +214,11 @@ export default function CostosPage() {
     const filteredConsumptions = (allConsumptions || []).filter(c =>
       !c.voided &&
       c.timestamp >= monthStart &&
-      (filterCompanyId === 'all' || c.companyId === filterCompanyId)
+      (c.companyId === activeCompanyId)
     );
 
     const filteredCompanies = (companies ?? []).filter(co =>
-      filterCompanyId === 'all' || co.id === filterCompanyId
+      co.id === activeCompanyId
     );
 
     const revenue = filteredCompanies.reduce((total, company) => {
@@ -226,14 +231,14 @@ export default function CostosPage() {
     const foodCost = (allPurchaseOrders || [])
       .filter(po =>
         po.receivedAt && po.receivedAt >= monthStart &&
-        (filterCompanyId === 'all' || po.companyId === filterCompanyId)
+        (po.companyId === activeCompanyId)
       )
       .reduce((sum, po) => sum + (po.totalCost ?? 0), 0);
 
     const wasteCost = (allMerma || [])
       .filter(m =>
         m.timestamp >= monthStart &&
-        (filterCompanyId === 'all' || m.companyId === filterCompanyId)
+        (m.companyId === activeCompanyId)
       )
       .reduce((sum, m) => sum + m.quantity * m.unitCost, 0);
 
@@ -243,12 +248,8 @@ export default function CostosPage() {
     const monthEndStr = `${monthEndDate.getFullYear()}-${String(monthEndDate.getMonth() + 1).padStart(2, '0')}-${String(monthEndDate.getDate()).padStart(2, '0')}`;
 
     // Filter by company if needed
-    const staffForFilter = filterCompanyId === 'all'
-      ? (allStaff ?? [])
-      : (allStaff ?? []).filter((e: any) => e.companyId === filterCompanyId);
-    const bonusesForFilter = filterCompanyId === 'all'
-      ? (allBonuses ?? [])
-      : (allBonuses ?? []).filter((b: any) => b.companyId === filterCompanyId);
+    const staffForFilter = (allStaff ?? []).filter((e: any) => e.companyId === activeCompanyId);
+    const bonusesForFilter = (allBonuses ?? []).filter((b: any) => b.companyId === activeCompanyId);
 
     const laborCost = computeMonthlyLaborCost(
       staffForFilter as Employee[],
@@ -261,7 +262,7 @@ export default function CostosPage() {
     const extraLaborCost = (allLaborCosts || [])
       .filter(lc =>
         lc.weekStartDate >= monthStart.slice(0, 10) &&
-        (filterCompanyId === 'all' || lc.companyId === filterCompanyId)
+        (lc.companyId === activeCompanyId)
       )
       .reduce((sum, lc) => sum + lc.amount, 0);
 
@@ -271,7 +272,7 @@ export default function CostosPage() {
     const opCost = (allOperationalCosts || [])
       .filter(oc =>
         oc.month === currentMonthKey &&
-        (filterCompanyId === 'all' || oc.companyId === filterCompanyId)
+        (oc.companyId === activeCompanyId)
       )
       .reduce((sum, oc) => sum + oc.amount, 0);
 
@@ -281,7 +282,7 @@ export default function CostosPage() {
     const costPerMeal = mealsServed > 0 ? totalCost / mealsServed : 0;
 
     return { revenue, mealsServed, foodCost, laborCost: totalLaborCost, wasteCost, opCost, totalCost, netMargin, foodCostPct, costPerMeal };
-  }, [allConsumptions, allPurchaseOrders, allMerma, allLaborCosts, allStaff, allBonuses, allOperationalCosts, companies, filterCompanyId, monthStart, currentMonthKey, now]);
+  }, [allConsumptions, allPurchaseOrders, allMerma, allLaborCosts, allStaff, allBonuses, allOperationalCosts, companies, activeCompanyId, monthStart, currentMonthKey, now]);
 
   const companyName = (id?: string) => companies?.find(c => c.id === id)?.name ?? '—';
 
@@ -289,25 +290,25 @@ export default function CostosPage() {
   const drillFoodRows = useMemo(() =>
     (allPurchaseOrders || []).filter(po =>
       po.receivedAt && po.receivedAt >= monthStart &&
-      (filterCompanyId === 'all' || po.companyId === filterCompanyId)
+      (po.companyId === activeCompanyId)
     ),
-    [allPurchaseOrders, monthStart, filterCompanyId]
+    [allPurchaseOrders, monthStart, activeCompanyId]
   );
 
   const drillWasteRows = useMemo(() =>
     (allMerma || []).filter(m =>
       m.timestamp >= monthStart &&
-      (filterCompanyId === 'all' || m.companyId === filterCompanyId)
+      (m.companyId === activeCompanyId)
     ),
-    [allMerma, monthStart, filterCompanyId]
+    [allMerma, monthStart, activeCompanyId]
   );
 
   const drillOpCostRows = useMemo(() =>
     (allOperationalCosts || []).filter(oc =>
       oc.month === currentMonthKey &&
-      (filterCompanyId === 'all' || oc.companyId === filterCompanyId)
+      (oc.companyId === activeCompanyId)
     ),
-    [allOperationalCosts, currentMonthKey, filterCompanyId]
+    [allOperationalCosts, currentMonthKey, activeCompanyId]
   );
 
   const drillLaborStaff = useMemo(() => {
@@ -315,21 +316,21 @@ export default function CostosPage() {
     const monthEndDate = new Date(now.getFullYear(), now.getMonth() + 1, 0);
     const monthEndStr = `${monthEndDate.getFullYear()}-${String(monthEndDate.getMonth() + 1).padStart(2, '0')}-${String(monthEndDate.getDate()).padStart(2, '0')}`;
 
-    return ((filterCompanyId === 'all' ? (allStaff ?? []) : (allStaff ?? []).filter((e: any) => e.companyId === filterCompanyId)) as Employee[])
+    return ((allStaff ?? []).filter((e: any) => e.companyId === activeCompanyId) as Employee[])
       .filter(emp => {
         if (emp.voided) return false;
         if (emp.startDate && emp.startDate > monthEndStr) return false;
         if (emp.endDate && emp.endDate < monthStartStr) return false;
         return true;
       });
-  }, [allStaff, filterCompanyId, now]);
+  }, [allStaff, activeCompanyId, now]);
 
   const drillLaborLegacy = useMemo(() =>
     (allLaborCosts || []).filter(lc =>
       lc.weekStartDate >= monthStart.slice(0, 10) &&
-      (filterCompanyId === 'all' || lc.companyId === filterCompanyId)
+      (lc.companyId === activeCompanyId)
     ),
-    [allLaborCosts, monthStart, filterCompanyId]
+    [allLaborCosts, monthStart, activeCompanyId]
   );
 
   const pieData = useMemo(() => [
@@ -344,7 +345,7 @@ export default function CostosPage() {
     [now.getMonth(), now.getFullYear()]
   );
 
-  // Intentional: sparklines show the all-kitchen trend as context regardless of filterCompanyId.
+  // Sparklines show the selected company's 6-month trend.
   const monthlyBuckets = useMemo(() => {
     return MONTHS.map(monthDate => {
       const start = monthDate.toISOString();
@@ -546,10 +547,9 @@ export default function CostosPage() {
               <Button size="sm" variant="outline" onClick={() => setShowExpenseDialog(true)}>
                 <Plus className="h-4 w-4 mr-1" />Agregar Gasto
               </Button>
-              <Select value={filterCompanyId} onValueChange={setFilterCompanyId}>
+              <Select value={activeCompanyId} onValueChange={setFilterCompanyId}>
                 <SelectTrigger className="w-full sm:w-44 h-8 text-sm"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">Todas las cocinas</SelectItem>
                   {(companies || []).map(c => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
                 </SelectContent>
               </Select>
@@ -751,7 +751,7 @@ export default function CostosPage() {
                     <tbody>
                       {(allMerma || []).filter(m =>
                         m.timestamp >= monthStart &&
-                        (filterCompanyId === 'all' || m.companyId === filterCompanyId)
+                        (m.companyId === activeCompanyId)
                       ).map(m => (
                         <tr key={m.id} className="border-b last:border-0">
                           <td className="py-2 text-muted-foreground">{formatInTimeZone(new Date(m.timestamp), timeZone, 'dd/MM/yyyy')}</td>
@@ -764,7 +764,7 @@ export default function CostosPage() {
                       ))}
                       {(allMerma || []).filter(m =>
                         m.timestamp >= monthStart &&
-                        (filterCompanyId === 'all' || m.companyId === filterCompanyId)
+                        (m.companyId === activeCompanyId)
                       ).length === 0 && (
                         <tr><td colSpan={6} className="text-center py-8 text-muted-foreground">No hay movimientos de merma este mes.</td></tr>
                       )}

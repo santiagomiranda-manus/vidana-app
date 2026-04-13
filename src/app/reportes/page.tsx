@@ -1,9 +1,9 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useFirebase, useCollection, useMemoFirebase, useUser, useDoc } from '@/firebase';
-import { collection, query, doc, where, collectionGroup } from 'firebase/firestore';
+import { collection, query, doc, where } from 'firebase/firestore';
 import {
   type Company,
   type Consumption,
@@ -55,51 +55,41 @@ const monthLabel = (year: number, month: number) =>
   format(new Date(year, month - 1, 1), 'MMM yy', { locale: es });
 
 /**
- * Revenue for a calendar month applying the Mon–Thu dailyTarget minimum per
- * company: billed = MAX(actual, dailyTarget) on Mon–Thu, actual on Fri–Sun.
+ * Revenue for a calendar month applying the Mon–Thu dailyTarget minimum:
+ * billed = MAX(actual, dailyTarget) on chargeable days, actual on others.
+ * Now operates on a single company (data is already company-scoped).
  */
 function calcMonthRevenue(
   consumptions: Consumption[],  // non-voided, already filtered to this month
-  companies: Company[],
+  company: Company | undefined,
   year: number,
   month: number
 ): number {
+  if (!company) return 0;
   const monthStartDate = new Date(year, month - 1, 1);
   const monthEndDate = new Date(year, month, 0); // last day of month
 
-  // Group consumptions by companyId
-  const byCompany: Record<string, Consumption[]> = {};
-  for (const c of consumptions) {
-    if (!byCompany[c.companyId]) byCompany[c.companyId] = [];
-    byCompany[c.companyId].push(c);
-  }
+  const mealPrice = company.mealPrice ?? 0;
+  const dailyTarget = company.dailyTarget ?? 0;
 
-  let total = 0;
-  for (const co of companies) {
-    const mealPrice = co.mealPrice ?? 0;
-    const dailyTarget = co.dailyTarget ?? 0;
-    const cons = byCompany[co.id ?? ''] ?? [];
-
-    if (dailyTarget > 0) {
-      const countByDay: Record<string, number> = {};
-      for (const c of cons) {
-        const d = formatInTimeZone(new Date(c.timestamp), TZ, 'yyyy-MM-dd');
-        countByDay[d] = (countByDay[d] ?? 0) + 1;
-      }
-      const days = eachDayOfInterval({ start: monthStartDate, end: monthEndDate });
-      total += days.reduce((dayTotal, date) => {
-        const dayStr = format(date, 'yyyy-MM-dd');
-        const dow = getDay(date); // 0 = Sun … 6 = Sat
-        const chargeable = co.targetDays ?? [1, 2, 3, 4]; // default Mon–Thu
-        const isChargeable = chargeable.includes(dow);
-        const count = countByDay[dayStr] ?? 0;
-        return dayTotal + (isChargeable ? Math.max(count, dailyTarget) : count) * mealPrice;
-      }, 0);
-    } else {
-      total += cons.length * mealPrice;
+  if (dailyTarget > 0) {
+    const countByDay: Record<string, number> = {};
+    for (const c of consumptions) {
+      const d = formatInTimeZone(new Date(c.timestamp), TZ, 'yyyy-MM-dd');
+      countByDay[d] = (countByDay[d] ?? 0) + 1;
     }
+    const days = eachDayOfInterval({ start: monthStartDate, end: monthEndDate });
+    return days.reduce((dayTotal, date) => {
+      const dayStr = format(date, 'yyyy-MM-dd');
+      const dow = getDay(date); // 0 = Sun … 6 = Sat
+      const chargeable = company.targetDays ?? [1, 2, 3, 4]; // default Mon–Thu
+      const isChargeable = chargeable.includes(dow);
+      const count = countByDay[dayStr] ?? 0;
+      return dayTotal + (isChargeable ? Math.max(count, dailyTarget) : count) * mealPrice;
+    }, 0);
+  } else {
+    return consumptions.length * mealPrice;
   }
-  return total;
 }
 
 // Build last 6 months as { year, month, label }
@@ -136,6 +126,27 @@ export default function ReportesPage() {
   );
   const { data: companies, isLoading: companiesLoading, error: companiesError } = useCollection<Company>(companiesRef);
 
+  // ── Company selector (scopes all queries to one company) ──────────────────
+  const [selectedCompanyId, setSelectedCompanyId] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    return localStorage.getItem('reportes_selectedCompanyId') ?? '';
+  });
+
+  useEffect(() => {
+    if (companies && companies.length > 0 && (!selectedCompanyId || !companies.some(c => c.id === selectedCompanyId))) {
+      setSelectedCompanyId(companies[0].id!);
+    }
+  }, [companies, selectedCompanyId]);
+
+  useEffect(() => {
+    if (selectedCompanyId) localStorage.setItem('reportes_selectedCompanyId', selectedCompanyId);
+  }, [selectedCompanyId]);
+
+  const selectedCompany = useMemo(
+    () => (companies ?? []).find(c => c.id === selectedCompanyId),
+    [companies, selectedCompanyId]
+  );
+
   // Anchor now to Mexico City timezone
   const now = useMemo(() => toZonedTime(new Date(), TZ), []);
 
@@ -165,74 +176,67 @@ export default function ReportesPage() {
 
   // ── Queries ────────────────────────────────────────────────────────────────
 
-  // Consumptions for last 6 months (non-voided)
+  // Consumptions for last 6 months (scoped to selected company)
   const consumptionsRef = useMemoFirebase(
     () =>
-      firestore && isAdmin
-        ? query(collectionGroup(firestore, 'consumptions'), where('timestamp', '>=', sixMonthsAgo))
+      firestore && isAdmin && selectedCompanyId
+        ? query(collection(firestore, `companies/${selectedCompanyId}/consumptions`), where('timestamp', '>=', sixMonthsAgo))
         : null,
-    [firestore, isAdmin, sixMonthsAgo]
+    [firestore, isAdmin, selectedCompanyId, sixMonthsAgo]
   );
   const { data: allConsumptions, isLoading: consumptionsLoading, error: consumptionsError } = useCollection<Consumption>(consumptionsRef);
 
-  // Purchase orders last 6 months
+  // Purchase orders last 6 months (scoped to selected company)
   const purchaseOrdersRef = useMemoFirebase(
     () =>
-      firestore && isAdmin
+      firestore && isAdmin && selectedCompanyId
         ? query(
-            collectionGroup(firestore, 'purchaseOrders'),
+            collection(firestore, `companies/${selectedCompanyId}/purchaseOrders`),
             where('status', '==', 'recibido'),
             where('receivedAt', '>=', sixMonthsAgo)
           )
         : null,
-    [firestore, isAdmin, sixMonthsAgo]
+    [firestore, isAdmin, selectedCompanyId, sixMonthsAgo]
   );
   const { data: allPurchaseOrders, isLoading: poLoading } = useCollection<PurchaseOrder>(purchaseOrdersRef);
 
-  // Labor costs last 6 months
+  // Labor costs last 6 months (scoped to selected company)
   const laborRef = useMemoFirebase(
     () =>
-      firestore && isAdmin
-        ? query(collectionGroup(firestore, 'laborCosts'), where('weekStartDate', '>=', sixMonthsAgoDate))
+      firestore && isAdmin && selectedCompanyId
+        ? query(collection(firestore, `companies/${selectedCompanyId}/laborCosts`), where('weekStartDate', '>=', sixMonthsAgoDate))
         : null,
-    [firestore, isAdmin, sixMonthsAgoDate]
+    [firestore, isAdmin, selectedCompanyId, sixMonthsAgoDate]
   );
   const { data: allLaborCosts, isLoading: laborLoading } = useCollection<LaborCost>(laborRef);
 
-  // Merma last 6 months
+  // Merma last 6 months (scoped to selected company)
   const mermaRef = useMemoFirebase(
     () =>
-      firestore && isAdmin
+      firestore && isAdmin && selectedCompanyId
         ? query(
-            collectionGroup(firestore, 'stockMovements'),
+            collection(firestore, `companies/${selectedCompanyId}/stockMovements`),
             where('type', '==', 'merma'),
             where('timestamp', '>=', sixMonthsAgo)
           )
         : null,
-    [firestore, isAdmin, sixMonthsAgo]
+    [firestore, isAdmin, selectedCompanyId, sixMonthsAgo]
   );
   const { data: allMerma, isLoading: mermaLoading } = useCollection<StockMovement>(mermaRef);
 
-  // Consumptions for selected menu month (Tab 3) — separate query to avoid
-  // re-fetching 6-month data when month selector changes
+  // Consumptions for selected menu month (Tab 3) — scoped to selected company
   const menuConsumptionsRef = useMemoFirebase(
     () =>
-      firestore && isAdmin
+      firestore && isAdmin && selectedCompanyId
         ? query(
-            collectionGroup(firestore, 'consumptions'),
+            collection(firestore, `companies/${selectedCompanyId}/consumptions`),
             where('timestamp', '>=', selectedMenuMonthStart),
             where('timestamp', '<', selectedMenuMonthEnd)
           )
         : null,
-    [firestore, isAdmin, selectedMenuMonthStart, selectedMenuMonthEnd]
+    [firestore, isAdmin, selectedCompanyId, selectedMenuMonthStart, selectedMenuMonthEnd]
   );
   const { data: menuConsumptions, isLoading: menuLoading } = useCollection<Consumption>(menuConsumptionsRef);
-
-  // ── Company map for mealPrice lookup ──────────────────────────────────────
-  const companyMap = useMemo(
-    () => new Map((companies ?? []).map((co) => [co.id ?? '', co])),
-    [companies]
-  );
 
   // ── Last 6 months descriptor ───────────────────────────────────────────────
   const months = useMemo(() => buildLast6Months(now), [now]);
@@ -245,12 +249,12 @@ export default function ReportesPage() {
       const monthStr = `${year}-${String(month).padStart(2, '0')}`;
       const monthConsumptions = consumptions.filter((c) => toMexicoMonth(c.timestamp) === monthStr);
       const meals = monthConsumptions.length;
-      const revenue = calcMonthRevenue(monthConsumptions, companies ?? [], year, month);
+      const revenue = calcMonthRevenue(monthConsumptions, selectedCompany, year, month);
       const daysInMonth = getDaysInMonth(new Date(year, month - 1, 1));
       const avgDaily = meals / daysInMonth;
       return { label, meals, revenue, avgDaily, daysInMonth };
     });
-  }, [allConsumptions, months, companies]);
+  }, [allConsumptions, months, selectedCompany]);
 
   // ── Tab 2: Costos ──────────────────────────────────────────────────────────
   const costosData = useMemo(() => {
@@ -274,13 +278,13 @@ export default function ReportesPage() {
       const consumptions = (allConsumptions ?? []).filter(
         (c) => !c.voided && toMexicoMonth(c.timestamp) === monthStr
       );
-      const revenue = calcMonthRevenue(consumptions, companies ?? [], year, month);
+      const revenue = calcMonthRevenue(consumptions, selectedCompany, year, month);
 
       const foodCostPct = revenue > 0 ? (foodCost / revenue) * 100 : 0;
 
       return { label, foodCost, laborCost, wasteCost, foodCostPct };
     });
-  }, [months, allPurchaseOrders, allLaborCosts, allMerma, allConsumptions, companies]);
+  }, [months, allPurchaseOrders, allLaborCosts, allMerma, allConsumptions, selectedCompany]);
 
   // ── Tab 3: Menu analytics ──────────────────────────────────────────────────
   const menuData = useMemo(() => {
@@ -300,8 +304,7 @@ export default function ReportesPage() {
         const label = 'Comida';
         if (!itemCounts[label]) itemCounts[label] = { count: 0, revenue: 0 };
         itemCounts[label].count += 1;
-        const company = companyMap.get(c.companyId);
-        itemCounts[label].revenue += company?.mealPrice ?? 0;
+        itemCounts[label].revenue += selectedCompany?.mealPrice ?? 0;
       }
     }
 
@@ -316,7 +319,7 @@ export default function ReportesPage() {
       }))
       .sort((a, b) => b.count - a.count)
       .slice(0, 10);
-  }, [menuConsumptions, companyMap]);
+  }, [menuConsumptions, selectedCompany]);
 
   const menuTotalRevenue = useMemo(
     () => menuData.reduce((s, d) => s + d.revenue, 0),
@@ -380,6 +383,20 @@ export default function ReportesPage() {
             <TrendingUp className="h-5 w-5 text-muted-foreground" />
           }
         />
+
+        <div className="flex items-center gap-3 mb-4">
+          <span className="text-sm text-muted-foreground">Empresa:</span>
+          <Select value={selectedCompanyId} onValueChange={setSelectedCompanyId}>
+            <SelectTrigger className="w-full sm:w-56">
+              <SelectValue placeholder="Seleccionar empresa..." />
+            </SelectTrigger>
+            <SelectContent>
+              {(companies ?? []).map(c => (
+                <SelectItem key={c.id} value={c.id!}>{c.name}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
 
         <Tabs defaultValue="tendencias" className="space-y-6">
           <TabsList>
