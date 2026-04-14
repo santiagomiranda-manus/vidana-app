@@ -17,6 +17,13 @@ import { AppShell, PageHeader } from '@/components/layout';
 import { KpiCard } from '@/components/ui/kpi-card';
 import { computeRevenue } from '@/lib/revenue-utils';
 import { ErrorState } from '@/components/ui/error-state';
+import { ErrorBoundary } from '@/components/ui/error-boundary';
+
+const SectionErrorFallback = () => (
+  <div className="rounded-lg border border-destructive/40 bg-destructive/5 text-destructive text-sm p-4 my-2">
+    Error al cargar esta sección. Recarga la página.
+  </div>
+);
 
 const TZ = APP_TIMEZONE;
 
@@ -191,31 +198,34 @@ export default function AdminDashboardPage() {
         </div>
 
         {/* Summary KPIs */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
-          <KpiCard
-            label="Comidas servidas (Total)"
-            value={totals.mealsServed.toLocaleString()}
-            icon={<Utensils size={14} />}
-            loading={consumptionsLoading}
-            variant="default"
-            delta={{ current: totals.mealsServed, previous: prevMeals, positiveDirection: 'up' }}
-            sparklineData={sparklineData.meals}
-          />
-          <KpiCard
-            label="Ingresos del mes (Total)"
-            value={fmtMoney(totals.revenue)}
-            icon={<DollarSign size={14} />}
-            loading={consumptionsLoading}
-            variant="success"
-            delta={{ current: totals.revenue, previous: prevRevenue, positiveDirection: 'up' }}
-            sparklineData={sparklineData.revenue}
-          />
-        </div>
+        <ErrorBoundary fallback={<SectionErrorFallback />}>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
+            <KpiCard
+              label="Comidas servidas (Total)"
+              value={totals.mealsServed.toLocaleString()}
+              icon={<Utensils size={14} />}
+              loading={consumptionsLoading}
+              variant="default"
+              delta={{ current: totals.mealsServed, previous: prevMeals, positiveDirection: 'up' }}
+              sparklineData={sparklineData.meals}
+            />
+            <KpiCard
+              label="Ingresos del mes (Total)"
+              value={fmtMoney(totals.revenue)}
+              icon={<DollarSign size={14} />}
+              loading={consumptionsLoading}
+              variant="success"
+              delta={{ current: totals.revenue, previous: prevRevenue, positiveDirection: 'up' }}
+              sparklineData={sparklineData.revenue}
+            />
+          </div>
+        </ErrorBoundary>
 
         {/* ── Company Ranking Table ── */}
         <p className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground mb-3">
           Cocinas — este mes
         </p>
+        <ErrorBoundary fallback={<SectionErrorFallback />}>
         {(() => {
           const sorted = [...statsByCompany].sort((a, b) => b.revenue - a.revenue);
           const maxRevenue = sorted[0]?.revenue ?? 1;
@@ -270,6 +280,7 @@ export default function AdminDashboardPage() {
             </div>
           );
         })()}
+        </ErrorBoundary>
       </div>
     </AppShell>
   );

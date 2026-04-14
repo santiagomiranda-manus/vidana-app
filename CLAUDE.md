@@ -108,6 +108,8 @@ Key functions:
 - `onUserProfileWrite` — Firestore trigger on `users/{userId}`, syncs role/companyId to Firebase Auth custom claims
 - `sendPurchaseReminders` — Daily scheduled function for pending approval reminders
 - `sendInvoiceEmail` — HTTPS callable, generates PDF + sends via Resend
+- `onSurveyResponseCreate` — Firestore trigger, deletes duplicate fingerprints within 24h (rate limiting)
+- `sendContactForm` — HTTPS callable, IP-based (5/hr) + email-based (3/hr) rate limiting
 
 ## Purchase Order Approval
 
@@ -121,3 +123,29 @@ The email trigger function (`onPurchaseRequestWrite`) reads approvers from the c
 - **Non-admin users** (operations, coo, finanzas, etc.) are locked to their assigned `companyId`. All pages default to their company — no selector shown.
 - Firestore rules enforce this: `isMemberOrAdmin(companyId)` checks `data.role == 'admin' || data.companyId == companyId`.
 - When adding new pages that query company subcollections, always default non-admin users to `userProfile.companyId`, never `companies[0].id`.
+- **Admin-level roles:** `coo`, `finanzas`, `ceo`, `accionista` have the same permissions as `admin`. Use `isAdminRole()` from `src/lib/constants.ts` — never check `role === 'admin'` directly.
+
+## Performance — Loading Gates
+
+**CRITICAL:** Never include `companiesLoading` or data query loading flags in the initial page loading gate. Only block on `userLoading || profileLoading`. Let data fill progressively via skeleton states.
+
+## Google Analytics
+
+- Measurement ID: `G-5XQXVXJ88Y`
+- Env var: `NEXT_PUBLIC_GA_MEASUREMENT_ID`
+- Component: `src/components/google-analytics.tsx`
+
+## Security
+
+- CSP headers only on HTML pages (not static assets — breaks social media previews)
+- `poweredByHeader: false` in next.config.ts
+- HSTS enabled (1 year)
+- Firestore rules pen tested (50+ vectors, 0 breaches)
+- Survey responses validated: surveyId match, required fields, max 50 answers, 10KB size limit
+- Contact form rate limited by IP (5/hr) + email (3/hr)
+
+## Legal Pages
+
+- `/privacidad` — Aviso de Privacidad (LFPDPPP)
+- `/terminos` — Términos y Condiciones
+- Both added to middleware public paths and sitemap

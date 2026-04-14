@@ -26,6 +26,7 @@ import { AppShell, PageHeader } from '@/components/layout';
 import { SectionLabel } from '@/components/ui/section-label';
 import { KpiCard } from '@/components/ui/kpi-card';
 import { ErrorState } from '@/components/ui/error-state';
+import { ErrorBoundary } from '@/components/ui/error-boundary';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { SkeletonPageHeader, SkeletonKpiGrid, SkeletonCardGrid } from '@/components/ui/skeleton-layouts';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -35,8 +36,14 @@ import { format, subMonths, eachDayOfInterval, getDay } from 'date-fns';
 import { toZonedTime, formatInTimeZone } from 'date-fns-tz';
 import { APP_TIMEZONE, isAdminRole } from '@/lib/constants';
 import { es } from 'date-fns/locale';
-import { generateInvoicePDF, generateInvoiceExcel, downloadBlob, blobToBase64 } from '@/lib/billing-generators';
+// billing-generators is lazy-loaded inside handlers to keep jspdf/xlsx (~600KB) out of the initial bundle
 import { formatFirestoreError } from '@/lib/firestore-errors';
+
+const SectionErrorFallback = () => (
+  <div className="rounded-lg border border-destructive/40 bg-destructive/5 text-destructive text-sm p-4 my-2">
+    Error al cargar esta sección. Recarga la página.
+  </div>
+);
 
 const TIME_ZONE = APP_TIMEZONE;
 
@@ -166,14 +173,16 @@ export default function FacturacionPage() {
     return map;
   }, [allConsumptions]);
 
-  const handleDownloadPDF = (company: Company) => {
+  const handleDownloadPDF = async (company: Company) => {
     const consumptions = byCompany[company.id] ?? [];
+    const { generateInvoicePDF, downloadBlob } = await import('@/lib/billing-generators');
     const blob = generateInvoicePDF({ company, consumptions, month: selectedMonth });
     downloadBlob(blob, `factura-${company.name.toLowerCase().replace(/\s+/g, '-')}-${selectedMonth}.pdf`);
   };
 
-  const handleDownloadExcel = (company: Company) => {
+  const handleDownloadExcel = async (company: Company) => {
     const consumptions = byCompany[company.id] ?? [];
+    const { generateInvoiceExcel, downloadBlob } = await import('@/lib/billing-generators');
     const blob = generateInvoiceExcel({ company, consumptions, month: selectedMonth });
     downloadBlob(blob, `factura-${company.name.toLowerCase().replace(/\s+/g, '-')}-${selectedMonth}.xlsx`);
   };
@@ -182,6 +191,7 @@ export default function FacturacionPage() {
     if (!company.billingEmail || !firestore || !app) return;
     const consumptions = byCompany[company.id] ?? [];
     if (consumptions.length === 0) return;
+    const { generateInvoicePDF, blobToBase64 } = await import('@/lib/billing-generators');
     const pdfBlob = generateInvoicePDF({ company, consumptions, month: selectedMonth });
     const pdfBase64 = await blobToBase64(pdfBlob);
     const functions = getFunctions(app);
@@ -356,15 +366,18 @@ export default function FacturacionPage() {
         />
 
         {/* Summary KPIs */}
+        <ErrorBoundary fallback={<SectionErrorFallback />}>
         <StaggerChildren className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-5 mb-8">
           <StaggerItem><KpiCard label="Total Comidas"   value={totalMeals.toLocaleString()} variant="default" loading={consumptionsLoading} /></StaggerItem>
           <StaggerItem><KpiCard label="Total Facturado" value={fmt(totalBilled)}            variant="success" loading={consumptionsLoading} /></StaggerItem>
           <StaggerItem><KpiCard label="Empresa"          value={selectedCompany?.name ?? '—'} variant="default" /></StaggerItem>
           <StaggerItem><KpiCard label="Estado"           value={paidCount > 0 ? 'Pagada' : 'Pendiente'} variant={paidCount > 0 ? 'success' : 'warning'} /></StaggerItem>
         </StaggerChildren>
+        </ErrorBoundary>
 
         {/* Billing card for selected company */}
         <SectionLabel className="mb-5">Detalle</SectionLabel>
+        <ErrorBoundary fallback={<SectionErrorFallback />}>
         <StaggerChildren className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {(selectedCompany ? [selectedCompany] : []).map((company) => {
             const consumptions = byCompany[company.id] ?? [];
@@ -515,6 +528,7 @@ export default function FacturacionPage() {
             );
           })}
         </StaggerChildren>
+        </ErrorBoundary>
 
         {(companies ?? []).length === 0 && !companiesLoading && (
           <EmptyState icon={Receipt} title="No hay facturas este mes." />

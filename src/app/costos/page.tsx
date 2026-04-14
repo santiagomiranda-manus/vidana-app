@@ -22,6 +22,7 @@ import { KpiCard } from '@/components/ui/kpi-card';
 import { SectionLabel } from '@/components/ui/section-label';
 import { StaggerChildren, StaggerItem } from '@/components/ui/stagger-children';
 import { ErrorState } from '@/components/ui/error-state';
+import { ErrorBoundary } from '@/components/ui/error-boundary';
 import { useToast } from '@/hooks/use-toast';
 import { format, startOfMonth, subMonths, endOfMonth, addMonths } from 'date-fns';
 import { toZonedTime, formatInTimeZone } from 'date-fns-tz';
@@ -29,6 +30,12 @@ import { APP_TIMEZONE, isAdminRole } from '@/lib/constants';
 import { computeRevenue } from '@/lib/revenue-utils';
 import { es } from 'date-fns/locale';
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from 'recharts';
+
+const SectionErrorFallback = () => (
+  <div className="rounded-lg border border-destructive/40 bg-destructive/5 text-destructive text-sm p-4 my-2">
+    Error al cargar esta sección. Recarga la página.
+  </div>
+);
 
 const timeZone = APP_TIMEZONE;
 
@@ -556,6 +563,7 @@ export default function CostosPage() {
         />
 
         {/* ── KPI Cards ── */}
+        <ErrorBoundary fallback={<SectionErrorFallback />}>
         <StaggerChildren className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5 mb-8">
           <StaggerItem>
             <KpiCard
@@ -636,7 +644,9 @@ export default function CostosPage() {
             />
           </StaggerItem>
         </StaggerChildren>
+        </ErrorBoundary>
 
+        <ErrorBoundary fallback={<SectionErrorFallback />}>
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-5 mb-10">
           <Card className="md:col-span-1 shadow-card rounded-xl hover:shadow-card-hover transition-all duration-200">
             <CardHeader><CardTitle className="text-sm">Distribución de Costos</CardTitle></CardHeader>
@@ -675,9 +685,11 @@ export default function CostosPage() {
             </CardContent>
           </Card>
         </div>
+        </ErrorBoundary>
 
         {/* ── Per Kitchen Cards ── */}
         <SectionLabel className="mb-5">Por Cocina</SectionLabel>
+        <ErrorBoundary fallback={<SectionErrorFallback />}>
         <StaggerChildren className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-10">
           {perKitchenStats.map(({ company, rev, food, isEstimated, waste, labor, opCost, meals, margin, costPerMeal, foodCostPct, threshold }) => (
             <StaggerItem key={company.id}>
@@ -726,8 +738,10 @@ export default function CostosPage() {
             </StaggerItem>
           ))}
         </StaggerChildren>
+        </ErrorBoundary>
 
         {/* ── Waste Report ── */}
+        <ErrorBoundary fallback={<SectionErrorFallback />}>
         <Tabs defaultValue="merma">
           <TabsList><TabsTrigger value="merma">Reporte de Merma</TabsTrigger></TabsList>
           <TabsContent value="merma">
@@ -773,6 +787,7 @@ export default function CostosPage() {
             </Card>
           </TabsContent>
         </Tabs>
+        </ErrorBoundary>
       </div>
 
       {/* ── Add Expense Dialog ── */}

@@ -18,11 +18,18 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Loader2, ShieldAlert, TrendingUp } from 'lucide-react';
 import { AppShell, PageHeader } from '@/components/layout';
 import { ErrorState } from '@/components/ui/error-state';
+import { ErrorBoundary } from '@/components/ui/error-boundary';
 import { Button } from '@/components/ui/button';
 import { format, getDaysInMonth, startOfMonth, subMonths, eachDayOfInterval, getDay } from 'date-fns';
 import { toZonedTime, formatInTimeZone } from 'date-fns-tz';
 import { es } from 'date-fns/locale';
 import { APP_TIMEZONE, isAdminRole } from '@/lib/constants';
+
+const SectionErrorFallback = () => (
+  <div className="rounded-lg border border-destructive/40 bg-destructive/5 text-destructive text-sm p-4 my-2">
+    Error al cargar esta sección. Recarga la página.
+  </div>
+);
 import {
   BarChart,
   ComposedChart,
@@ -405,6 +412,7 @@ export default function ReportesPage() {
           {/* Tab 1: Tendencias */}
           {/* ────────────────────────────────────────────────────────────────── */}
           <TabsContent value="tendencias" className="space-y-6">
+            <ErrorBoundary fallback={<SectionErrorFallback />}>
             <Card className="shadow-card hover:shadow-card-hover transition-shadow">
               <CardHeader>
                 <CardTitle className="text-sm">Comidas por Mes</CardTitle>
@@ -473,12 +481,14 @@ export default function ReportesPage() {
                 </div>
               </CardContent>
             </Card>
+            </ErrorBoundary>
           </TabsContent>
 
           {/* ────────────────────────────────────────────────────────────────── */}
           {/* Tab 2: Costos */}
           {/* ────────────────────────────────────────────────────────────────── */}
           <TabsContent value="costos" className="space-y-6">
+            <ErrorBoundary fallback={<SectionErrorFallback />}>
             <Card className="shadow-card hover:shadow-card-hover transition-shadow">
               <CardHeader>
                 <CardTitle className="text-sm">Historial de Costos (últimos 6 meses)</CardTitle>
@@ -572,12 +582,14 @@ export default function ReportesPage() {
                 </div>
               </CardContent>
             </Card>
+            </ErrorBoundary>
           </TabsContent>
 
           {/* ────────────────────────────────────────────────────────────────── */}
           {/* Tab 3: Menú */}
           {/* ────────────────────────────────────────────────────────────────── */}
           <TabsContent value="menu" className="space-y-6">
+            <ErrorBoundary fallback={<SectionErrorFallback />}>
             {/* Month selector */}
             <div className="flex items-center gap-3">
               <span className="text-sm text-muted-foreground">Mes:</span>
@@ -684,6 +696,7 @@ export default function ReportesPage() {
                 )}
               </CardContent>
             </Card>
+            </ErrorBoundary>
           </TabsContent>
         </Tabs>
       </div>
