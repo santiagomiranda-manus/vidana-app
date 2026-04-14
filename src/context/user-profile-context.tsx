@@ -41,9 +41,14 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
 export function useUserProfile(): UserProfileContextValue {
   const ctx = useContext(UserProfileContext);
   if (!ctx) {
-    // Return a loading state instead of throwing — allows pages that render
-    // briefly outside the provider (e.g. during auth redirects) to not crash.
-    return { userProfile: null, isLoading: true };
+    // FAIL LOUD. A missing provider used to silently return { isLoading: true }
+    // forever, freezing /main and /command on skeletons in production
+    // (2026-04-14 outage). The provider lives at the root layout — if this
+    // throws, something unwrapped that. Fix the tree, do not soften this.
+    throw new Error(
+      'useUserProfile must be used inside <UserProfileProvider> ' +
+      '(it lives at the root layout — see src/app/layout.tsx).'
+    );
   }
   return ctx;
 }
