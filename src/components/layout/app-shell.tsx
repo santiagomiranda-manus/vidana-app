@@ -9,7 +9,7 @@ import { ErrorBoundary } from '@/components/ui/error-boundary';
 import { PageTransition } from '@/components/ui/page-transition';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { useToast } from '@/hooks/use-toast';
-import { UserProfileProvider, useUserProfile } from '@/context/user-profile-context';
+import { useUserProfile } from '@/context/user-profile-context';
 
 const STORAGE_KEY = 'vidana_sidebar_collapsed';
 
@@ -102,9 +102,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  return (
-    <UserProfileProvider>
-      <AppShellInner>{children}</AppShellInner>
-    </UserProfileProvider>
-  );
+  // UserProfileProvider lives at the root layout so useUserProfile() is
+  // available on every page (including outside the shell during loading).
+  return <AppShellInner>{children}</AppShellInner>;
 }

@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { GeistSans } from 'geist/font/sans';
 import { GeistMono } from 'geist/font/mono';
 import { FirebaseProviderWrapper } from '@/components/firebase-provider-wrapper';
+import { UserProfileProvider } from '@/context/user-profile-context';
 import { Toaster } from '@/components/ui/toaster';
 import { GoogleAnalytics } from '@/components/google-analytics';
 import { CookieConsent } from '@/components/cookie-consent';
@@ -149,9 +150,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="font-sans antialiased">
         <GoogleAnalytics />
         <FirebaseProviderWrapper>
-          {children}
-          <Toaster />
-          <CookieConsent />
+          <UserProfileProvider>
+            {children}
+            <Toaster />
+            <CookieConsent />
+          </UserProfileProvider>
         </FirebaseProviderWrapper>
       </body>
     </html>

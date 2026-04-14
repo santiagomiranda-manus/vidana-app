@@ -9,7 +9,7 @@ import { usePathname } from 'next/navigation';
 import { useUser, useFirebase, useMemoFirebase, useDoc } from '@/firebase';
 import type { Company } from '@/lib/types';
 import { CartProvider } from '@/context/cart-context';
-import { UserProfileProvider, useUserProfile } from '@/context/user-profile-context';
+import { useUserProfile } from '@/context/user-profile-context';
 import { OrderHeader } from './order-header';
 import { BottomTabBar } from './bottom-tab-bar';
 
@@ -96,9 +96,7 @@ function OrderLayoutInner({ children }: { children: React.ReactNode }) {
 }
 
 export function OrderLayout({ children }: { children: React.ReactNode }) {
-  return (
-    <UserProfileProvider>
-      <OrderLayoutInner>{children}</OrderLayoutInner>
-    </UserProfileProvider>
-  );
+  // UserProfileProvider lives at the root layout so useUserProfile() is
+  // available on every page (including outside the shell during loading).
+  return <OrderLayoutInner>{children}</OrderLayoutInner>;
 }
