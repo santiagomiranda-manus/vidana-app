@@ -17,8 +17,9 @@ import Image from 'next/image';
 
 import { useUser, useFirebase, useMemoFirebase, useDoc } from '@/firebase';
 import { useCart } from '@/context/cart-context';
+import { useUserProfile } from '@/context/user-profile-context';
 import { useToast } from '@/hooks/use-toast';
-import type { UserProfile, Company } from '@/lib/types';
+import type { Company } from '@/lib/types';
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
@@ -69,12 +70,7 @@ export default function CartPage() {
 
   // ── Data fetching ──────────────────────────────────────────────────────────
 
-  const userProfileRef = useMemoFirebase(
-    () => (firestore && user ? doc(firestore, `users/${user.uid}`) : null),
-    [firestore, user]
-  );
-  const { data: userProfile, isLoading: profileLoading } =
-    useDoc<UserProfile>(userProfileRef);
+  const { userProfile, isLoading: profileLoading } = useUserProfile();
 
   const companyId = userProfile?.companyId;
 

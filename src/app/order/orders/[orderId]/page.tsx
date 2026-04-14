@@ -9,7 +9,8 @@ import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 
 import { useUser, useFirebase, useMemoFirebase, useDoc } from '@/firebase';
-import type { UserProfile, Consumption } from '@/lib/types';
+import { useUserProfile } from '@/context/user-profile-context';
+import type { Consumption } from '@/lib/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -75,12 +76,8 @@ export default function OrderDetailPage({
   const { user } = useUser();
   const { firestore } = useFirebase();
 
-  // Fetch user profile for companyId
-  const userProfileRef = useMemoFirebase(
-    () => (firestore && user ? doc(firestore, `users/${user.uid}`) : null),
-    [firestore, user],
-  );
-  const { data: userProfile, isLoading: profileLoading } = useDoc<UserProfile>(userProfileRef);
+  // Get user profile from shared context
+  const { userProfile, isLoading: profileLoading } = useUserProfile();
 
   const companyId = userProfile?.companyId;
 

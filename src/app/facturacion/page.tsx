@@ -2,10 +2,11 @@
 
 import { useState, useMemo, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { useFirebase, useCollection, useMemoFirebase, useUser, useDoc } from '@/firebase';
+import { useFirebase, useCollection, useMemoFirebase, useUser } from '@/firebase';
 import { collection, query, doc, where, updateDoc } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
-import { type Company, type Consumption, type UserProfile } from '@/lib/types';
+import { type Company, type Consumption } from '@/lib/types';
+import { useUserProfile } from '@/context/user-profile-context';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -87,11 +88,7 @@ export default function FacturacionPage() {
   const { firestore, app } = useFirebase();
   const { toast } = useToast();
 
-  const userProfileRef = useMemoFirebase(
-    () => (firestore && user ? doc(firestore, `users/${user.uid}`) : null),
-    [firestore, user]
-  );
-  const { data: userProfile, isLoading: profileLoading } = useDoc<UserProfile>(userProfileRef);
+  const { userProfile, isLoading: profileLoading } = useUserProfile();
 
   const companiesRef = useMemoFirebase(
     () => (firestore ? query(collection(firestore, 'companies')) : null),

@@ -9,7 +9,8 @@ import {
   reauthenticateWithCredential,
   updatePassword,
 } from 'firebase/auth';
-import { useFirebase, useUser, useDoc, useMemoFirebase } from '@/firebase';
+import { useFirebase, useUser } from '@/firebase';
+import { useUserProfile } from '@/context/user-profile-context';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { AppShell, PageHeader } from '@/components/layout';
 import { Input } from '@/components/ui/input';
@@ -17,7 +18,7 @@ import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import { Camera, Trash2, Lock, Save, Loader2 } from 'lucide-react';
-import { type UserProfile, type Company } from '@/lib/types';
+import { type Company } from '@/lib/types';
 
 export default function PerfilPage() {
   const { user, isLoading: userLoading } = useUser();
@@ -26,12 +27,7 @@ export default function PerfilPage() {
   const { toast } = useToast();
 
   // User profile doc
-  const userProfileRef = useMemoFirebase(
-    () => (firestore && user ? doc(firestore, `users/${user.uid}`) : null),
-    [firestore, user]
-  );
-  const { data: userProfile, isLoading: profileLoading } =
-    useDoc<UserProfile>(userProfileRef);
+  const { userProfile, isLoading: profileLoading } = useUserProfile();
 
   // Form state
   const [name, setName] = useState('');

@@ -2,10 +2,11 @@
 
 import { useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { useFirebase, useCollection, useMemoFirebase, useUser, useDoc } from '@/firebase';
+import { useFirebase, useCollection, useMemoFirebase, useUser } from '@/firebase';
 import { collection, query, doc, where, collectionGroup } from 'firebase/firestore';
 import { addDocumentNonBlocking } from '@/firebase/non-blocking-updates';
-import { type Company, type Consumption, type StockMovement, type PurchaseOrder, type LaborCost, type Employee, type Bonus, type UserProfile, type OperationalCost, type OperationalCostCategory } from '@/lib/types';
+import { useUserProfile } from '@/context/user-profile-context';
+import { type Company, type Consumption, type StockMovement, type PurchaseOrder, type LaborCost, type Employee, type Bonus, type OperationalCost, type OperationalCostCategory } from '@/lib/types';
 import { computeMonthlyLaborCost } from '@/lib/labor-cost-utils';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -52,10 +53,7 @@ export default function CostosPage() {
   const { firestore } = useFirebase();
   const { toast } = useToast();
 
-  const userProfileRef = useMemoFirebase(() =>
-    firestore && user ? doc(firestore, `users/${user.uid}`) : null
-  , [firestore, user]);
-  const { data: userProfile, isLoading: profileLoading } = useDoc<UserProfile>(userProfileRef);
+  const { userProfile, isLoading: profileLoading } = useUserProfile();
 
   const companiesRef = useMemoFirebase(() =>
     firestore ? query(collection(firestore, 'companies')) : null

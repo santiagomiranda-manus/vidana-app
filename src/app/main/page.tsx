@@ -8,8 +8,9 @@ import { useFirebase, useCollection, useDoc, useMemoFirebase, useUser } from '@/
 import { collection, query, where, orderBy, doc } from 'firebase/firestore';
 import { toZonedTime } from 'date-fns-tz';
 import { APP_TIMEZONE, isAdminRole } from '@/lib/constants';
+import { useUserProfile } from '@/context/user-profile-context';
 
-import { type Company, type Employee, type Consumption, type UserProfile } from '@/lib/types';
+import { type Company, type Employee, type Consumption } from '@/lib/types';
 import { getTodayInMexicoCity } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { AppShell, PageHeader } from '@/components/layout';
@@ -26,11 +27,7 @@ export default function MainPage() {
   const { firestore } = useFirebase();
   const timeZone = APP_TIMEZONE;
 
-  const userProfileRef = useMemoFirebase(
-    () => (firestore && user ? doc(firestore, `users/${user.uid}`) : null),
-    [firestore, user]
-  );
-  const { data: userProfile, isLoading: profileLoading } = useDoc<UserProfile>(userProfileRef);
+  const { userProfile, isLoading: profileLoading } = useUserProfile();
 
   const [selectedCompanyId, setSelectedCompanyId] = useState<string | null>(null);
 

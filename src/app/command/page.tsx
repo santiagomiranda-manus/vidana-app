@@ -3,9 +3,10 @@
 
 import { useState, useEffect, useRef, useMemo, type FC } from 'react';
 import { useRouter } from 'next/navigation';
-import { useFirebase, useCollection, useMemoFirebase, useUser, useDoc } from '@/firebase';
+import { useFirebase, useCollection, useMemoFirebase, useUser } from '@/firebase';
 import { collection, query, where, doc, updateDoc, orderBy, limit } from 'firebase/firestore';
-import { type Consumption, type UserProfile, type Company } from '@/lib/types';
+import { type Consumption, type Company } from '@/lib/types';
+import { useUserProfile } from '@/context/user-profile-context';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -56,11 +57,7 @@ export default function CommandPage() {
   const router = useRouter();
   const { firestore } = useFirebase();
 
-  const userProfileRef = useMemoFirebase(
-    () => (firestore && user ? doc(firestore, `users/${user.uid}`) : null),
-    [firestore, user]
-  );
-  const { data: userProfile, isLoading: profileLoading } = useDoc<UserProfile>(userProfileRef);
+  const { userProfile, isLoading: profileLoading } = useUserProfile();
 
   const isLoading = userLoading || profileLoading;
 

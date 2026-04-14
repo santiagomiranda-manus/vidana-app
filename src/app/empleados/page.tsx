@@ -2,10 +2,11 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { useFirebase, useCollection, useMemoFirebase, useUser, useDoc } from '@/firebase';
-import { doc, collection, query, where, orderBy, addDoc, updateDoc, deleteField, doc as firestoreDoc } from 'firebase/firestore';
-import { type UserProfile, type Employee, type Company, type Bonus } from '@/lib/types';
+import { useFirebase, useCollection, useMemoFirebase, useUser } from '@/firebase';
+import { collection, query, where, orderBy, addDoc, updateDoc, deleteField, doc as firestoreDoc } from 'firebase/firestore';
+import { type Employee, type Company, type Bonus } from '@/lib/types';
 import { isAdminRole } from '@/lib/constants';
+import { useUserProfile } from '@/context/user-profile-context';
 import { AppShell, PageHeader } from '@/components/layout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -32,11 +33,7 @@ export default function EmpleadosPage() {
   const { toast } = useToast();
 
   // User profile / admin check
-  const userProfileRef = useMemoFirebase(
-    () => firestore && user ? doc(firestore, `users/${user.uid}`) : null,
-    [firestore, user]
-  );
-  const { data: userProfile, isLoading: profileLoading } = useDoc<UserProfile>(userProfileRef);
+  const { userProfile, isLoading: profileLoading } = useUserProfile();
   const isAdmin = isAdminRole(userProfile?.role);
 
   // Companies

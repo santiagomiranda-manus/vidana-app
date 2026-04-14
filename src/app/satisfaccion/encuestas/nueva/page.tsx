@@ -4,7 +4,8 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { collection, query, doc, addDoc } from 'firebase/firestore';
 import { useFirebase, useCollection, useMemoFirebase, useUser, useDoc } from '@/firebase';
-import { type Company, type Survey, type SurveyQuestion, type UserProfile } from '@/lib/types';
+import { type Company, type Survey, type SurveyQuestion } from '@/lib/types';
+import { useUserProfile } from '@/context/user-profile-context';
 import { isAdminRole } from '@/lib/constants';
 import { SURVEY_QUESTION_LIBRARY } from '@/lib/survey-questions';
 import { SURVEY_TEMPLATES } from '@/lib/survey-templates';
@@ -35,11 +36,7 @@ export default function NuevaEncuestaPage() {
   const { firestore } = useFirebase();
   const { toast } = useToast();
 
-  const userProfileRef = useMemoFirebase(
-    () => (firestore && user ? doc(firestore, `users/${user.uid}`) : null),
-    [firestore, user]
-  );
-  const { data: userProfile, isLoading: profileLoading } = useDoc<UserProfile>(userProfileRef);
+  const { userProfile, isLoading: profileLoading } = useUserProfile();
 
   const companiesQuery = useMemoFirebase(
     () => (firestore ? query(collection(firestore, 'companies')) : null),

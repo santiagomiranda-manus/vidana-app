@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { useUser, useFirebase, useCollection, useMemoFirebase, useDoc } from '@/firebase';
-import { collection, doc, query, where } from 'firebase/firestore';
+import { useUser, useFirebase, useCollection, useMemoFirebase } from '@/firebase';
+import { collection, query, where } from 'firebase/firestore';
+import { useUserProfile } from '@/context/user-profile-context';
 import {
   Settings, ClipboardList, AreaChart, Tablet,
   ChefHat, ShoppingCart, Package, BookOpen, TrendingDown, Receipt, FileCheck,
@@ -14,7 +15,7 @@ import { SectionLabel } from '@/components/ui/section-label';
 import { SkeletonPageHeader, SkeletonKpiGrid } from '@/components/ui/skeleton-layouts';
 import { Skeleton } from '@/components/ui/skeleton';
 import { StaggerChildren, StaggerItem } from '@/components/ui/stagger-children';
-import { type Company, type Consumption, type UserProfile } from '@/lib/types';
+import { type Company, type Consumption } from '@/lib/types';
 import { toZonedTime, formatInTimeZone } from 'date-fns-tz';
 import { APP_TIMEZONE, isAdminRole } from '@/lib/constants';
 import { startOfMonth, format } from 'date-fns';
@@ -47,11 +48,7 @@ export default function SelectionPage() {
   const { user, isLoading } = useUser();
   const { firestore } = useFirebase();
 
-  const userProfileRef = useMemoFirebase(
-    () => firestore && user ? doc(firestore, `users/${user.uid}`) : null,
-    [firestore, user]
-  );
-  const { data: userProfile, isLoading: profileLoading } = useDoc<UserProfile>(userProfileRef);
+  const { userProfile, isLoading: profileLoading } = useUserProfile();
 
   useEffect(() => {
     if (!isLoading && !user) {

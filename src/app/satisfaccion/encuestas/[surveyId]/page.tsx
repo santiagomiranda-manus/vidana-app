@@ -4,7 +4,8 @@ import { useMemo, useEffect, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import { collection, query, doc, updateDoc } from 'firebase/firestore';
 import { useFirebase, useCollection, useMemoFirebase, useUser, useDoc } from '@/firebase';
-import { type Survey, type SurveyResponse, type UserProfile } from '@/lib/types';
+import { type Survey, type SurveyResponse } from '@/lib/types';
+import { useUserProfile } from '@/context/user-profile-context';
 import { isAdminRole } from '@/lib/constants';
 import { computeScoresByType, formatNpsScore } from '@/lib/survey-score-utils';
 import { generateSurveyCSV, downloadCSV } from '@/lib/survey-export';
@@ -33,11 +34,7 @@ export default function SurveyResultsPage() {
 
   const [dateRange, setDateRange] = useState<{ from: Date; to: Date } | null>(null);
 
-  const userProfileRef = useMemoFirebase(
-    () => (firestore && user ? doc(firestore, `users/${user.uid}`) : null),
-    [firestore, user]
-  );
-  const { data: userProfile, isLoading: profileLoading } = useDoc<UserProfile>(userProfileRef);
+  const { userProfile, isLoading: profileLoading } = useUserProfile();
 
   const surveyRef = useMemoFirebase(
     () => (firestore && surveyId ? doc(firestore, `surveys/${surveyId}`) : null),

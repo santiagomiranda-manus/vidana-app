@@ -4,7 +4,8 @@ import { useState, useMemo, useRef } from 'react';
 import Image from 'next/image';
 import { doc, collection, query, where, orderBy, limit } from 'firebase/firestore';
 import { useUser, useFirebase, useMemoFirebase, useDoc, useCollection } from '@/firebase';
-import type { UserProfile, Company, MenuItem, MenuSchedule, Consumption } from '@/lib/types';
+import { useUserProfile } from '@/context/user-profile-context';
+import type { Company, MenuItem, MenuSchedule, Consumption } from '@/lib/types';
 
 import { MenuHero } from '@/components/order/menu-hero';
 import { CategoryPills } from '@/components/order/category-pills';
@@ -80,12 +81,8 @@ export default function OrderPage() {
   const { firestore } = useFirebase();
   const { orderType, setOrderType } = useCart();
 
-  // 1. Fetch user profile
-  const userProfileRef = useMemoFirebase(
-    () => (firestore && user ? doc(firestore, `users/${user.uid}`) : null),
-    [firestore, user]
-  );
-  const { data: userProfile, isLoading: profileLoading } = useDoc<UserProfile>(userProfileRef);
+  // 1. Get user profile from shared context
+  const { userProfile, isLoading: profileLoading } = useUserProfile();
 
   const companyId = userProfile?.companyId;
 

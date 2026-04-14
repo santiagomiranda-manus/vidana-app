@@ -2,10 +2,11 @@
 
 import { useState, useEffect, useMemo, type FC } from 'react';
 import { useRouter } from 'next/navigation';
-import { useFirebase, useMemoFirebase, useUser, useCollection, useDoc } from '@/firebase';
-import { collection, query, orderBy, where, doc } from 'firebase/firestore';
+import { useFirebase, useMemoFirebase, useUser, useCollection } from '@/firebase';
+import { collection, query, orderBy, where } from 'firebase/firestore';
 import { addDocumentNonBlocking } from '@/firebase/non-blocking-updates';
-import { type Company, type Employee, type MenuItem, type OrderItem, type Consumption, type UserProfile } from '@/lib/types';
+import { type Company, type Employee, type MenuItem, type OrderItem, type Consumption } from '@/lib/types';
+import { useUserProfile } from '@/context/user-profile-context';
 import { isAdminRole } from '@/lib/constants';
 import { AppShell, PageHeader } from '@/components/layout';
 import { Loader2, Calculator } from 'lucide-react';
@@ -104,11 +105,7 @@ const PosDashboard: FC = () => {
   const { data: todaysConsumptions } = useCollection<Consumption>(consumptionsRef);
 
   // Admin check
-  const userProfileRef = useMemoFirebase(
-    () => firestore && user ? doc(firestore, `users/${user.uid}`) : null,
-    [firestore, user]
-  );
-  const { data: userProfile } = useDoc<UserProfile>(userProfileRef);
+  const { userProfile } = useUserProfile();
   const isAdmin = isAdminRole(userProfile?.role);
 
   // ── Order state ───────────────────────────────────────────────────

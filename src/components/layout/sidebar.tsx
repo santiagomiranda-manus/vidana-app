@@ -3,9 +3,8 @@
 import { useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { getAuth, signOut } from 'firebase/auth';
-import { useFirebase, useUser, useDoc, useMemoFirebase } from '@/firebase';
-import { doc } from 'firebase/firestore';
-import { type UserProfile } from '@/lib/types';
+import { useFirebase, useUser } from '@/firebase';
+import { useUserProfile } from '@/context/user-profile-context';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -67,14 +66,11 @@ interface SidebarProps {
 
 export function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
   const { user } = useUser();
-  const { firestore, app } = useFirebase();
+  const { app } = useFirebase();
   const router = useRouter();
 
-  const userProfileRef = useMemoFirebase(
-    () => firestore && user ? doc(firestore, `users/${user.uid}`) : null,
-    [firestore, user]
-  );
-  const { data: userProfile } = useDoc<UserProfile>(userProfileRef);
+  // Read from shared context — no separate Firestore listener
+  const { userProfile } = useUserProfile();
   const userRole = userProfile?.role ?? 'user';
 
   const handleLogout = useCallback(async () => {

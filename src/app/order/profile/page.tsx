@@ -6,7 +6,8 @@ import { doc, collection, query, where } from 'firebase/firestore';
 import { signOut } from 'firebase/auth';
 
 import { useUser, useFirebase, useMemoFirebase, useDoc, useCollection } from '@/firebase';
-import type { UserProfile, Company, Consumption } from '@/lib/types';
+import { useUserProfile } from '@/context/user-profile-context';
+import type { Company, Consumption } from '@/lib/types';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { useCart } from '@/context/cart-context';
@@ -61,12 +62,8 @@ export default function ProfilePage() {
   const { firestore, auth } = useFirebase();
   const cart = useCart();
 
-  // 1. Fetch user profile
-  const userProfileRef = useMemoFirebase(
-    () => (firestore && user ? doc(firestore, `users/${user.uid}`) : null),
-    [firestore, user]
-  );
-  const { data: userProfile, isLoading: profileLoading } = useDoc<UserProfile>(userProfileRef);
+  // 1. Get user profile from shared context
+  const { userProfile, isLoading: profileLoading } = useUserProfile();
 
   const companyId = userProfile?.companyId;
 

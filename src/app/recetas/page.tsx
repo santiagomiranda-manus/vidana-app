@@ -19,9 +19,9 @@ import {
   type RecipeIngredient,
   type WeeklyMenu,
   type DayOfWeek,
-  type UserProfile,
   type Company,
 } from '@/lib/types';
+import { useUserProfile } from '@/context/user-profile-context';
 import { useToast } from '@/hooks/use-toast';
 import { startOfWeek } from 'date-fns';
 import { toZonedTime, format as formatTZ } from 'date-fns-tz';
@@ -134,11 +134,7 @@ export default function RecetasPage() {
   }, [user, userLoading, router]);
 
   // ── User profile ─────────────────────────────────────────────────────────
-  const userProfileRef = useMemoFirebase(
-    () => (firestore && user ? doc(firestore, `users/${user.uid}`) : null),
-    [firestore, user]
-  );
-  const { data: userProfile, isLoading: profileLoading } = useDoc<UserProfile>(userProfileRef);
+  const { userProfile, isLoading: profileLoading } = useUserProfile();
 
   // ── Companies list ───────────────────────────────────────────────────────
   const companiesQuery = useMemoFirebase(

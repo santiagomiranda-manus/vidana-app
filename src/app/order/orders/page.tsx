@@ -8,8 +8,9 @@ import { ClipboardList, Package, ArrowRight, RotateCcw } from 'lucide-react';
 import { formatDistanceToNow, format, isToday, isYesterday, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 
-import { useUser, useFirebase, useMemoFirebase, useDoc, useCollection } from '@/firebase';
-import type { UserProfile, Consumption, MenuItem } from '@/lib/types';
+import { useUser, useFirebase, useMemoFirebase, useCollection } from '@/firebase';
+import { useUserProfile } from '@/context/user-profile-context';
+import type { Consumption, MenuItem } from '@/lib/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -164,12 +165,8 @@ function OrdersContent() {
   const { firestore } = useFirebase();
   const { addItem } = useCart();
 
-  // 1. Fetch user profile
-  const userProfileRef = useMemoFirebase(
-    () => (firestore && user ? doc(firestore, `users/${user.uid}`) : null),
-    [firestore, user],
-  );
-  const { data: userProfile, isLoading: profileLoading } = useDoc<UserProfile>(userProfileRef);
+  // 1. Get user profile from shared context
+  const { userProfile, isLoading: profileLoading } = useUserProfile();
 
   const companyId = userProfile?.companyId;
   const uid = user?.uid;

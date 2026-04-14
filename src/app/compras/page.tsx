@@ -19,6 +19,7 @@ import { formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useToast } from '@/hooks/use-toast';
 import { APP_TIMEZONE, isAdminRole } from '@/lib/constants';
+import { useUserProfile } from '@/context/user-profile-context';
 import type {
   Company, UserProfile, PurchaseRequest, PurchaseRequestComment, PurchaseRequestStatus,
 } from '@/lib/types';
@@ -53,11 +54,7 @@ export default function ComprasPage() {
   const { firestore } = useFirebase();
   const { toast } = useToast();
 
-  const userProfileRef = useMemoFirebase(
-    () => firestore && user ? doc(firestore, `users/${user.uid}`) : null,
-    [firestore, user]
-  );
-  const { data: userProfile, isLoading: profileLoading } = useDoc<UserProfile>(userProfileRef);
+  const { userProfile, isLoading: profileLoading } = useUserProfile();
 
   const [activeTab, setActiveTab] = useState<'list' | 'new' | 'approvals'>('list');
   const [editingPr, setEditingPr] = useState<PurchaseRequest | null>(null);

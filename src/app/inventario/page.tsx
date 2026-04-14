@@ -2,12 +2,13 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { useFirebase, useCollection, useMemoFirebase, useUser, useDoc } from '@/firebase';
-import { collection, query, orderBy, doc } from 'firebase/firestore';
+import { useFirebase, useCollection, useMemoFirebase, useUser } from '@/firebase';
+import { collection, query, orderBy } from 'firebase/firestore';
 import { isAdminRole } from '@/lib/constants';
+import { useUserProfile } from '@/context/user-profile-context';
 import {
   type Ingredient, type StockMovement, type Supplier,
-  type PurchaseOrder, type UserProfile, type Company,
+  type PurchaseOrder, type Company,
 } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
@@ -52,11 +53,7 @@ export default function InventarioPage() {
     if (!userLoading && !user) router.push('/login');
   }, [user, userLoading, router]);
 
-  const userProfileRef = useMemoFirebase(
-    () => (firestore && user ? doc(firestore, `users/${user.uid}`) : null),
-    [firestore, user]
-  );
-  const { data: userProfile, isLoading: profileLoading } = useDoc<UserProfile>(userProfileRef);
+  const { userProfile, isLoading: profileLoading } = useUserProfile();
 
   const companiesQuery = useMemoFirebase(
     () => (firestore ? query(collection(firestore, 'companies'), orderBy('name')) : null),

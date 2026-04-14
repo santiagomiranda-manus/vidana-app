@@ -2,9 +2,10 @@
 
 import { useMemo, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { collection, collectionGroup, query, doc, addDoc } from 'firebase/firestore';
-import { useFirebase, useCollection, useMemoFirebase, useUser, useDoc } from '@/firebase';
-import { type Survey, type Company, type UserProfile, type SurveyResponse } from '@/lib/types';
+import { collection, collectionGroup, query, addDoc } from 'firebase/firestore';
+import { useFirebase, useCollection, useMemoFirebase, useUser } from '@/firebase';
+import { useUserProfile } from '@/context/user-profile-context';
+import { type Survey, type Company, type SurveyResponse } from '@/lib/types';
 import { isAdminRole } from '@/lib/constants';
 import { AppShell, PageHeader } from '@/components/layout';
 import { Button } from '@/components/ui/button';
@@ -30,11 +31,7 @@ export default function EncuestasPage() {
 
   const [questionLibraryOpen, setQuestionLibraryOpen] = useState(false);
 
-  const userProfileRef = useMemoFirebase(
-    () => (firestore && user ? doc(firestore, `users/${user.uid}`) : null),
-    [firestore, user]
-  );
-  const { data: userProfile, isLoading: profileLoading } = useDoc<UserProfile>(userProfileRef);
+  const { userProfile, isLoading: profileLoading } = useUserProfile();
 
   const surveysQuery = useMemoFirebase(
     () => (firestore ? query(collection(firestore, 'surveys')) : null),

@@ -2,7 +2,6 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { doc } from 'firebase/firestore';
 import { Sheet, SheetContent } from '@/components/ui/sheet';
 import { Sidebar } from './sidebar';
 import { MobileTopBar } from './mobile-top-bar';
@@ -10,25 +9,18 @@ import { ErrorBoundary } from '@/components/ui/error-boundary';
 import { PageTransition } from '@/components/ui/page-transition';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { useToast } from '@/hooks/use-toast';
-import { useFirebase, useUser, useDoc, useMemoFirebase } from '@/firebase';
-import { type UserProfile } from '@/lib/types';
+import { UserProfileProvider, useUserProfile } from '@/context/user-profile-context';
 
 const STORAGE_KEY = 'vidana_sidebar_collapsed';
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+// Inner shell — runs INSIDE the UserProfileProvider so it can read the shared profile
+function AppShellInner({ children }: { children: React.ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const { toast } = useToast();
   const router = useRouter();
-  const { user } = useUser();
-  const { firestore } = useFirebase();
-
-  const userProfileRef = useMemoFirebase(
-    () => firestore && user ? doc(firestore, `users/${user.uid}`) : null,
-    [firestore, user]
-  );
-  const { data: userProfile } = useDoc<UserProfile>(userProfileRef);
+  const { userProfile } = useUserProfile();
 
   useEffect(() => {
     setMounted(true);
@@ -106,5 +98,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </ErrorBoundary>
       </main>
     </div>
+  );
+}
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  return (
+    <UserProfileProvider>
+      <AppShellInner>{children}</AppShellInner>
+    </UserProfileProvider>
   );
 }

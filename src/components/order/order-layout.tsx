@@ -7,24 +7,21 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { usePathname } from 'next/navigation';
 
 import { useUser, useFirebase, useMemoFirebase, useDoc } from '@/firebase';
-import type { UserProfile, Company } from '@/lib/types';
+import type { Company } from '@/lib/types';
 import { CartProvider } from '@/context/cart-context';
+import { UserProfileProvider, useUserProfile } from '@/context/user-profile-context';
 import { OrderHeader } from './order-header';
 import { BottomTabBar } from './bottom-tab-bar';
 
-export function OrderLayout({ children }: { children: React.ReactNode }) {
+function OrderLayoutInner({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const isSignup = pathname === '/order/signup';
   const { user, isLoading: authLoading } = useUser();
   const { firestore } = useFirebase();
 
-  // ALL hooks must be called unconditionally (React rules of hooks)
-  const userProfileRef = useMemoFirebase(
-    () => (!isSignup && firestore && user ? doc(firestore, `users/${user.uid}`) : null),
-    [isSignup, firestore, user]
-  );
-  const { data: userProfile, isLoading: profileLoading } = useDoc<UserProfile>(userProfileRef);
+  // Read shared userProfile (1 listener for the whole portal instead of 1 per page)
+  const { userProfile, isLoading: profileLoading } = useUserProfile();
 
   const companyDocRef = useMemoFirebase(
     () =>
@@ -95,5 +92,13 @@ export function OrderLayout({ children }: { children: React.ReactNode }) {
         <BottomTabBar />
       </div>
     </CartProvider>
+  );
+}
+
+export function OrderLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <UserProfileProvider>
+      <OrderLayoutInner>{children}</OrderLayoutInner>
+    </UserProfileProvider>
   );
 }

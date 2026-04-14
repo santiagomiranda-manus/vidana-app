@@ -2,9 +2,10 @@
 
 import { useState, useMemo, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { useFirebase, useCollection, useMemoFirebase, useUser, useDoc } from '@/firebase';
-import { collection, query, doc, where } from 'firebase/firestore';
-import { type Company, type Consumption, type UserProfile } from '@/lib/types';
+import { useFirebase, useCollection, useMemoFirebase, useUser } from '@/firebase';
+import { collection, query, where } from 'firebase/firestore';
+import { type Company, type Consumption } from '@/lib/types';
+import { useUserProfile } from '@/context/user-profile-context';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { format, startOfMonth, subMonths, endOfMonth, addMonths } from 'date-fns';
@@ -24,11 +25,7 @@ export default function AdminDashboardPage() {
   const router = useRouter();
   const { firestore } = useFirebase();
 
-  const userProfileRef = useMemoFirebase(
-    () => firestore && user ? doc(firestore, `users/${user.uid}`) : null,
-    [firestore, user]
-  );
-  const { data: userProfile, isLoading: profileLoading } = useDoc<UserProfile>(userProfileRef);
+  const { userProfile, isLoading: profileLoading } = useUserProfile();
 
   const companiesQuery = useMemoFirebase(
     () => firestore ? query(collection(firestore, 'companies')) : null,

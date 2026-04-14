@@ -2,10 +2,11 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef, type FC } from 'react';
 import { useRouter } from 'next/navigation';
-import { useFirebase, useCollection, useMemoFirebase, useUser, useDoc } from '@/firebase';
+import { useFirebase, useCollection, useMemoFirebase, useUser } from '@/firebase';
 import { collection, query, doc, orderBy, addDoc, updateDoc, onSnapshot } from 'firebase/firestore';
-import { type Company, type UserProfile, type RfidDevice } from '@/lib/types';
+import { type Company, type RfidDevice } from '@/lib/types';
 import { isAdminRole } from '@/lib/constants';
+import { useUserProfile } from '@/context/user-profile-context';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -36,12 +37,8 @@ const TABS = [
 export default function ConfiguracionPage() {
     const { user, isLoading: userLoading } = useUser();
     const router = useRouter();
-    const { firestore } = useFirebase();
 
-    const userProfileRef = useMemoFirebase(() =>
-        firestore && user ? doc(firestore, `users/${user.uid}`) : null
-    , [firestore, user]);
-    const { data: userProfile, isLoading: profileLoading } = useDoc<UserProfile>(userProfileRef);
+    const { userProfile, isLoading: profileLoading } = useUserProfile();
 
     const isLoading = userLoading || profileLoading || (!!user && !userProfile);
 
