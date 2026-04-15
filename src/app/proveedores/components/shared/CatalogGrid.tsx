@@ -97,14 +97,18 @@ export function CatalogGrid({
     });
   }, [allItems, debouncedSearch, activeCategory]);
 
-  const catalogItemIds = useMemo(
-    () => allItems.map((i) => i.id).filter((id): id is string => !!id),
-    [allItems],
-  );
-  const { data: bestPrices } = useBestPrices(catalogItemIds);
-
   const paged = filtered.slice(0, visibleCount);
   const hasMore = visibleCount < filtered.length;
+
+  // Only query prices for items currently rendered. Passing the full catalog
+  // (4k+ items) fanned out to ~150 parallel Firestore `in` queries and
+  // dominated first-paint. Visible-only keeps the initial load bounded and
+  // grows naturally as the user paginates.
+  const visibleItemIds = useMemo(
+    () => paged.map((i) => i.id).filter((id): id is string => !!id),
+    [paged],
+  );
+  const { data: bestPrices } = useBestPrices(visibleItemIds);
 
   return (
     <div className="flex flex-col gap-4">
