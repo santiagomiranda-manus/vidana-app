@@ -33,7 +33,7 @@ export type MovementFormValues = z.infer<typeof movementSchema>;
 
 export const supplierSchema = z.object({
   name: z.string().min(1, 'El nombre es requerido'),
-  contact: z.string().optional(),
+  contactName: z.string().optional(),
   phone: z.string().optional(),
   email: z.string().email('Email inválido').optional().or(z.literal('')),
 });

@@ -121,7 +121,7 @@ export function ProveedoresTab({ suppliers, isLoading, companyId, firestore, toa
               </div>
               <div className="space-y-1">
                 <Label htmlFor="sup-contact">Contacto</Label>
-                <Input id="sup-contact" {...register('contact')} placeholder="Nombre del representante" />
+                <Input id="sup-contact" {...register('contactName')} placeholder="Nombre del representante" />
               </div>
               <div className="space-y-1">
                 <Label htmlFor="sup-phone">Teléfono</Label>
@@ -160,8 +160,8 @@ export function ProveedoresTab({ suppliers, isLoading, companyId, firestore, toa
             <Card key={supplier.id} className="rounded-xl">
               <CardHeader className="pb-2">
                 <CardTitle className="text-base">{supplier.name}</CardTitle>
-                {supplier.contact && (
-                  <CardDescription>{supplier.contact}</CardDescription>
+                {supplier.contactName && (
+                  <CardDescription>{supplier.contactName}</CardDescription>
                 )}
               </CardHeader>
               <CardContent className="text-sm space-y-1">

@@ -41,6 +41,11 @@ service cloud.firestore {
       return role == 'coo' || role == 'finanzas' || role == 'ceo' || role == 'accionista';
     }
 
+    function isAdminLevel() {
+      let role = getUserData(request.auth.uid).role;
+      return role in ['admin', 'coo', 'finanzas', 'ceo', 'accionista'];
+    }
+
     /**
      * @description Allows read access to company information for all users.
      * @path /companies/{companyId}
@@ -302,6 +307,27 @@ service cloud.firestore {
       allow create, update: if request.auth != null && isUserAdmin(request.auth.uid)
                              && request.resource.data.companyId == companyId;
       allow delete: if false; // soft-deactivation only — set active: false
+    }
+
+    // — Proveedores (global) ——————————————————————————————————————————————
+
+    // Global supplier directory — admin-level roles only
+    match /suppliers/{supplierId} {
+      allow read:  if request.auth != null && isAdminLevel();
+      allow write: if request.auth != null && isAdminLevel();
+    }
+
+    // Canonical product catalog — admin-level roles only
+    match /catalogItems/{catalogItemId} {
+      allow read:  if request.auth != null && isAdminLevel();
+      allow write: if request.auth != null && isAdminLevel();
+    }
+
+    // Supplier price history — append-only (audit integrity)
+    match /supplierPrices/{priceId} {
+      allow read:   if request.auth != null && isAdminLevel();
+      allow create: if request.auth != null && isAdminLevel();
+      allow update, delete: if false;
     }
   }
 }

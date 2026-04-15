@@ -50,3 +50,6 @@ functions/lib/
 
 # git worktrees
 .worktrees/
+# Superpowers brainstorm artifacts
+.superpowers/
+service-account.json

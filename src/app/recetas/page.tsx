@@ -69,6 +69,8 @@ import { formatFirestoreError } from '@/lib/firestore-errors';
 import { SkeletonPageHeader, SkeletonCardGrid } from '@/components/ui/skeleton-layouts';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StaggerChildren, StaggerItem } from '@/components/ui/stagger-children';
+import { useOptimalRecipeCosts } from './hooks/useOptimalRecipeCosts';
+import { RecipeSavingsStrip } from './components/RecipeSavingsStrip';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -400,6 +402,9 @@ function RecetasTab({ menuItems, ingredients, recipesMap, companyId, firestore, 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [selectedMenuItem, setSelectedMenuItem] = useState<MenuItem | null>(null);
 
+  const recipesList = useMemo(() => Object.values(recipesMap), [recipesMap]);
+  const optimalCosts = useOptimalRecipeCosts(recipesList, ingredients);
+
   const openDialog = (item: MenuItem) => {
     setSelectedMenuItem(item);
     setDialogOpen(true);
@@ -442,25 +447,28 @@ function RecetasTab({ menuItems, ingredients, recipesMap, companyId, firestore, 
                   </CardHeader>
                   <CardContent className="flex flex-col gap-3 flex-1 justify-between">
                     {hasRecipe && (
-                      <div className="text-sm space-y-1 bg-gray-50 dark:bg-gray-800 rounded-xl p-2">
-                        <p>
-                          <span className="text-muted-foreground">Costo/porción: </span>
-                          <span className="font-medium font-mono">${recipe.costPerPortion.toFixed(2)}</span>
-                        </p>
-                        <p>
-                          <span className="text-muted-foreground">Ingredientes: </span>
-                          <span className="font-medium">{recipe.ingredients.length}</span>
-                        </p>
-                        {margin !== null && (
+                      <div className="space-y-2">
+                        <div className="text-sm space-y-1 bg-gray-50 dark:bg-gray-800 rounded-xl p-2">
                           <p>
-                            <span className="text-muted-foreground">Margen: </span>
-                            <span
-                              className={`font-medium ${margin >= 0 ? 'text-green-600' : 'text-red-600'}`}
-                            >
-                              {margin.toFixed(1)}%
-                            </span>
+                            <span className="text-muted-foreground">Costo/porción: </span>
+                            <span className="font-medium font-mono">${recipe.costPerPortion.toFixed(2)}</span>
                           </p>
-                        )}
+                          <p>
+                            <span className="text-muted-foreground">Ingredientes: </span>
+                            <span className="font-medium">{recipe.ingredients.length}</span>
+                          </p>
+                          {margin !== null && (
+                            <p>
+                              <span className="text-muted-foreground">Margen: </span>
+                              <span
+                                className={`font-medium ${margin >= 0 ? 'text-green-600' : 'text-red-600'}`}
+                              >
+                                {margin.toFixed(1)}%
+                              </span>
+                            </p>
+                          )}
+                        </div>
+                        <RecipeSavingsStrip breakdown={recipe.id ? optimalCosts.get(recipe.id) : undefined} />
                       </div>
                     )}
                     <Button

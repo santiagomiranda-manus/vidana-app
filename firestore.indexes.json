@@ -91,6 +91,39 @@
         { "fieldPath": "voided", "order": "ASCENDING" },
         { "fieldPath": "name",   "order": "ASCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "catalogItems",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "active", "order": "ASCENDING" },
+        { "fieldPath": "name",   "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "supplierPrices",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "supplierId", "order": "ASCENDING" },
+        { "fieldPath": "catalogItemId", "order": "ASCENDING" },
+        { "fieldPath": "enteredAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "supplierPrices",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "catalogItemId", "order": "ASCENDING" },
+        { "fieldPath": "enteredAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "supplierPrices",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "catalogItemId", "order": "ASCENDING" },
+        { "fieldPath": "enteredAt", "order": "ASCENDING" }
+      ]
     }
   ],
   "fieldOverrides": [

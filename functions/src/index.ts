@@ -1,4 +1,4 @@
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { onCall, onRequest, HttpsError } from 'firebase-functions/v2/https';
 import { onDocumentCreated, onDocumentUpdated, onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
@@ -6,6 +6,7 @@ import { getAuth } from 'firebase-admin/auth';
 import { initializeApp } from 'firebase-admin/app';
 import { Resend } from 'resend';
 import { defineSecret } from 'firebase-functions/params';
+import { SignJWT, jwtVerify } from 'jose';
 
 initializeApp();
 
@@ -19,6 +20,7 @@ function escapeHtml(text: string): string {
 }
 
 const resendApiKey = defineSecret('RESEND_API_KEY');
+const poConfirmSecret = defineSecret('PO_CONFIRM_SECRET');
 
 // ─── Sync user role & companyId to Firebase Auth custom claims ────────────────
 // This eliminates the need for get() calls in Firestore security rules,
@@ -1074,6 +1076,175 @@ export const onSurveyResponseCreate = onDocumentCreated(
     } catch (err) {
       // Index may not exist yet — log but don't block
       console.warn('[survey-rate-limit] Query failed (index may be missing):', err);
+    }
+  }
+);
+
+// ─── Purchase Order — send PDF to supplier with JWT confirm link ──────────────
+
+interface SendPurchaseOrderEmailData {
+  purchaseOrderId: string;
+  companyId: string;
+  pdfBase64: string;
+}
+
+interface PurchaseOrderDoc {
+  supplierId?: string;
+  status?: string;
+}
+
+interface SupplierDoc {
+  email?: string;
+  name?: string;
+  contactName?: string;
+}
+
+export const sendPurchaseOrderEmail = onCall(
+  { secrets: [resendApiKey, poConfirmSecret] },
+  async (request) => {
+    // Require authenticated user
+    if (!request.auth) {
+      throw new HttpsError('unauthenticated', 'Debes estar autenticado.');
+    }
+
+    const db = getFirestore();
+    const userDoc = await db.collection('users').doc(request.auth.uid).get();
+    const userData = userDoc.data();
+    const adminRoles = ['admin', 'superadmin', 'coo', 'finanzas', 'ceo', 'accionista'];
+    if (!userData?.role || !adminRoles.includes(userData.role)) {
+      throw new HttpsError('permission-denied', 'Solo los administradores pueden enviar órdenes de compra.');
+    }
+
+    const data = request.data as SendPurchaseOrderEmailData;
+    const { purchaseOrderId, companyId, pdfBase64 } = data;
+
+    if (!purchaseOrderId || !companyId || !pdfBase64) {
+      throw new HttpsError('invalid-argument', 'Faltan datos requeridos.');
+    }
+
+    // Cross-company check: admin must belong to the requested company, unless super-admin
+    if (userData.role !== 'superadmin' && userData.companyId !== companyId) {
+      throw new HttpsError('permission-denied', 'No tienes permiso para enviar órdenes de esta empresa.');
+    }
+
+    const poRef = db.doc(`companies/${companyId}/purchaseOrders/${purchaseOrderId}`);
+    const poSnap = await poRef.get();
+    if (!poSnap.exists) {
+      throw new HttpsError('not-found', 'Orden de compra no encontrada.');
+    }
+    const po = poSnap.data() as PurchaseOrderDoc | undefined;
+    if (!po?.supplierId) {
+      throw new HttpsError('failed-precondition', 'La orden no tiene proveedor asociado.');
+    }
+
+    const supplierSnap = await db.doc(`suppliers/${po.supplierId}`).get();
+    if (!supplierSnap.exists) {
+      throw new HttpsError('failed-precondition', 'Proveedor no encontrado.');
+    }
+    const supplier = supplierSnap.data() as SupplierDoc | undefined;
+    if (!supplier?.email) {
+      throw new HttpsError('failed-precondition', 'El proveedor no tiene correo configurado.');
+    }
+
+    // Sign JWT confirm token (30-day expiry)
+    const secret = new TextEncoder().encode(poConfirmSecret.value());
+    const token = await new SignJWT({ poId: purchaseOrderId, cid: companyId })
+      .setProtectedHeader({ alg: 'HS256' })
+      .setIssuedAt()
+      .setExpirationTime('30d')
+      .sign(secret);
+    const confirmUrl = `https://vidana.com.mx/po-confirm/${token}`;
+
+    const supplierDisplayName = escapeHtml(supplier.contactName || supplier.name || 'Proveedor');
+
+    const resend = new Resend(resendApiKey.value());
+    const { error } = await resend.emails.send({
+      from: 'Vidana Compras <compras@vidana.com.mx>',
+      to: [supplier.email],
+      subject: `Orden de Compra #PO-${purchaseOrderId.slice(0, 8)} — Vidana`,
+      html: `
+        <p>Hola ${supplierDisplayName},</p>
+        <p>Adjunto encontrará la orden de compra en PDF.</p>
+        <p><a href="${confirmUrl}">Confirmar recepción</a></p>
+        <p>Dudas: <a href="mailto:compras@vidana.com.mx">compras@vidana.com.mx</a></p>
+        <p>Atentamente,<br/>Vidana</p>
+      `,
+      attachments: [
+        {
+          filename: `po-${purchaseOrderId.slice(0, 8)}.pdf`,
+          content: pdfBase64,
+          content_type: 'application/pdf',
+        },
+      ],
+    });
+
+    if (error) {
+      console.error('[sendPurchaseOrderEmail] Resend error:', error);
+      throw new HttpsError('internal', 'Error al enviar el correo. Intenta de nuevo.');
+    }
+
+    await poRef.update({
+      status: 'sent',
+      sentAt: new Date().toISOString(),
+      sentTo: supplier.email,
+      confirmToken: token,
+    });
+
+    return { success: true };
+  }
+);
+
+// ─── Confirm purchase order via magic-link token ──────────────────────────────
+// Public HTTPS endpoint called from /po-confirm/[token] landing page.
+// Verifies the JWT signed by sendPurchaseOrderEmail, then flips the PO to 'confirmed'.
+
+export const confirmPurchaseOrder = onRequest(
+  { secrets: [poConfirmSecret] },
+  async (req, res) => {
+    // CORS — allow the public confirm page to call this from vidana.com.mx (or anywhere else).
+    res.set('Access-Control-Allow-Origin', '*');
+    res.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.set('Access-Control-Allow-Headers', 'Content-Type');
+
+    if (req.method === 'OPTIONS') {
+      res.status(204).send('');
+      return;
+    }
+
+    const token = (req.query.token as string) ?? '';
+    if (!token) {
+      res.status(400).send('Missing token');
+      return;
+    }
+
+    try {
+      const secret = new TextEncoder().encode(poConfirmSecret.value());
+      const { payload } = await jwtVerify(token, secret);
+      const poId = payload.poId as string;
+      const cid = payload.cid as string;
+      if (!poId || !cid) throw new Error('bad payload');
+
+      const db = getFirestore();
+      const ref = db.doc(`companies/${cid}/purchaseOrders/${poId}`);
+      const snap = await ref.get();
+      if (!snap.exists) {
+        res.status(404).send('PO not found');
+        return;
+      }
+      const po = snap.data()!;
+      if (po.status === 'confirmed') {
+        res.json({ ok: true, alreadyConfirmed: true });
+        return;
+      }
+      if (po.status !== 'sent') {
+        res.status(409).json({ ok: false, reason: `PO status is ${po.status}` });
+        return;
+      }
+      await ref.update({ status: 'confirmed', confirmedAt: new Date().toISOString() });
+      res.json({ ok: true });
+    } catch (e) {
+      console.error('[confirmPurchaseOrder]', e);
+      res.status(401).send('Invalid or expired token');
     }
   }
 );

@@ -181,7 +181,15 @@ export interface MenuSchedule {
 
 export type StockUnit = 'kg' | 'L' | 'pz' | 'g' | 'ml';
 export type MovementType = 'entrada' | 'salida' | 'ajuste' | 'merma';
-export type PurchaseOrderStatus = 'borrador' | 'enviado' | 'recibido';
+export type PurchaseOrderStatus =
+  | 'borrador'    // legacy Spanish values (kept for backward-compat)
+  | 'enviado'
+  | 'recibido'
+  | 'draft'       // new English lifecycle values
+  | 'sent'
+  | 'confirmed'
+  | 'received'
+  | 'cancelled';
 
 export interface Ingredient {
   id?: string;
@@ -192,6 +200,7 @@ export interface Ingredient {
   category: string;
   costPerUnit: number; // MXN per unit
   supplierId?: string;
+  catalogItemId?: string; // links to top-level catalogItems for price comparison
   active: boolean;
 }
 
@@ -209,13 +218,49 @@ export interface StockMovement {
   companyId?: string; // denormalized for collectionGroup queries
 }
 
+// ─── Suppliers (GLOBAL, top-level collection) ───────────────────────────────
+
 export interface Supplier {
   id?: string;
   name: string;
-  contact?: string;
+  contactName?: string;
   phone?: string;
   email?: string;
+  whatsapp?: string;
+  paymentTerms?: string; // e.g. "15 días neto" — prints on PO PDF
+  notes?: string;
   active: boolean;
+  createdAt: string;     // ISO
+  createdBy: string;     // uid
+}
+
+// ─── Catalog (GLOBAL, canonical product list) ───────────────────────────────
+
+export interface CatalogItem {
+  id?: string;
+  name: string;
+  category: string;
+  canonicalUnit: StockUnit;
+  description?: string;
+  active: boolean;
+  createdAt: string;
+}
+
+// ─── Supplier Prices (GLOBAL, append-only history log) ──────────────────────
+
+export interface SupplierPrice {
+  id?: string;
+  supplierId: string;
+  supplierName: string;    // denormalized
+  catalogItemId: string;
+  catalogItemName: string; // denormalized
+  pricePerUnit: number;    // MXN, in canonicalUnit
+  unit: StockUnit;         // must equal catalogItem.canonicalUnit
+  validUntil?: string;     // ISO
+  quoteId: string;         // groups rows entered in the same batch
+  notes?: string;
+  enteredAt: string;       // ISO
+  enteredBy: string;       // uid
 }
 
 export interface PurchaseOrderItem {
@@ -224,6 +269,8 @@ export interface PurchaseOrderItem {
   quantity: number;
   unitCost: number;
   received: boolean;
+  catalogItemId?: string;    // if line came from catalog
+  supplierPriceId?: string;  // snapshot of the price doc used
 }
 
 export interface PurchaseOrder {
@@ -237,6 +284,10 @@ export interface PurchaseOrder {
   receivedAt?: string; // ISO-8601
   createdBy: string;
   companyId: string; // denormalized — required for collectionGroup queries in costos
+  sentAt?: string;           // ISO — when PO was sent to supplier
+  sentTo?: string;           // supplier email at send time
+  confirmedAt?: string;      // ISO — when supplier confirmed
+  confirmToken?: string;     // signed JWT payload hash; server-validated
 }
 
 // ─── Procurement (Compras) ────────────────────────────────────────────────────

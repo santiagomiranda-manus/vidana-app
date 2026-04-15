@@ -2,7 +2,7 @@
 
 import { useState, useMemo } from 'react';
 import { useFirebase, useUser } from '@/firebase';
-import { collection, doc, query, where, getDocs, getDoc } from 'firebase/firestore';
+import { collection, doc, query, where, getDocs, getDoc, writeBatch } from 'firebase/firestore';
 import { addDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 import {
   type Ingredient,
@@ -14,9 +14,14 @@ import {
   type WeeklyMenu,
   type DayOfWeek,
   type Consumption,
+  type CatalogItem,
   type StockUnit,
   type MovementType,
 } from '@/lib/types';
+import { useBestPrices } from '@/app/proveedores/components/hooks/useBestPrices';
+import { ComparisonDrawer } from '@/app/proveedores/components/shared/ComparisonDrawer';
+import { BestPriceIndicator } from './BestPriceIndicator';
+import { LinkCatalogDialog } from './LinkCatalogDialog';
 import { useToast } from '@/hooks/use-toast';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -60,7 +65,14 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Loader2, AlertTriangle, Plus, ArrowDownUp, PackagePlus, Package, Calculator, ChevronDown } from 'lucide-react';
+import { Loader2, AlertTriangle, Plus, ArrowDownUp, PackagePlus, Package, Calculator, ChevronDown, MoreHorizontal, BarChart3, Link2 } from 'lucide-react';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { EmptyState } from '@/components/ui/empty-state';
 
 import {
@@ -268,6 +280,140 @@ export function IngredientsTab({ ingredients, isLoading, suppliers, companyId, u
   const [deductLoading, setDeductLoading] = useState(false);
   const [deductPreview, setDeductPreview] = useState<DeductionPreview | null>(null);
   const [deductExecuting, setDeductExecuting] = useState(false);
+
+  // ── Proveedores integration (best-price surfacing) ──────────────────────
+  const catalogItemIds = useMemo(
+    () => ingredients.map((i) => i.catalogItemId).filter((v): v is string => !!v),
+    [ingredients],
+  );
+  const { data: bestPrices } = useBestPrices(catalogItemIds);
+
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [compareCatalogItem, setCompareCatalogItem] = useState<CatalogItem | null>(null);
+  const [compareCost, setCompareCost] = useState<number | undefined>(undefined);
+  const [compareLoading, setCompareLoading] = useState(false);
+
+  const [linkDialogOpen, setLinkDialogOpen] = useState(false);
+  const [linkIngredient, setLinkIngredient] = useState<(Ingredient & { id: string }) | null>(null);
+
+  const [switchOpen, setSwitchOpen] = useState(false);
+  const [switchIngredient, setSwitchIngredient] = useState<(Ingredient & { id: string }) | null>(null);
+  const [switchNewCost, setSwitchNewCost] = useState<number>(0);
+  const [switchRecipeCount, setSwitchRecipeCount] = useState<number>(0);
+  const [switchLoading, setSwitchLoading] = useState(false);
+  const [switchExecuting, setSwitchExecuting] = useState(false);
+
+  const openCompare = async (ingredient: Ingredient & { id: string }) => {
+    if (!firestore || !ingredient.catalogItemId) return;
+    setCompareLoading(true);
+    setCompareOpen(true);
+    try {
+      const snap = await getDoc(doc(firestore, `catalogItems/${ingredient.catalogItemId}`));
+      if (!snap.exists()) {
+        toast({ title: 'El item del catálogo no existe.', variant: 'destructive' });
+        setCompareOpen(false);
+        return;
+      }
+      setCompareCatalogItem({ id: snap.id, ...(snap.data() as Omit<CatalogItem, 'id'>) });
+      setCompareCost(ingredient.costPerUnit);
+    } catch {
+      toast({ title: 'Error al cargar la comparación', variant: 'destructive' });
+      setCompareOpen(false);
+    } finally {
+      setCompareLoading(false);
+    }
+  };
+
+  const openLink = (ingredient: Ingredient & { id: string }) => {
+    setLinkIngredient(ingredient);
+    setLinkDialogOpen(true);
+  };
+
+  const openSwitchPrice = async (ingredient: Ingredient & { id: string }, newCost: number) => {
+    if (!firestore) return;
+    setSwitchIngredient(ingredient);
+    setSwitchNewCost(newCost);
+    setSwitchRecipeCount(0);
+    setSwitchLoading(true);
+    setSwitchOpen(true);
+    try {
+      const recipesSnap = await getDocs(
+        collection(firestore, `companies/${companyId}/recipes`),
+      );
+      let count = 0;
+      for (const d of recipesSnap.docs) {
+        const r = d.data() as Recipe;
+        if (r.ingredients?.some((ri) => ri.ingredientId === ingredient.id)) count += 1;
+      }
+      setSwitchRecipeCount(count);
+    } catch {
+      toast({ title: 'Error al contar las recetas afectadas', variant: 'destructive' });
+    } finally {
+      setSwitchLoading(false);
+    }
+  };
+
+  const executeSwitchPrice = async () => {
+    if (!firestore || !switchIngredient) return;
+    setSwitchExecuting(true);
+    try {
+      // 1. Update ingredient cost
+      const ingredientRef = doc(
+        firestore,
+        `companies/${companyId}/ingredients/${switchIngredient.id}`,
+      );
+      updateDocumentNonBlocking(ingredientRef, { costPerUnit: switchNewCost });
+
+      // 2. Load recipes and recompute costPerPortion for affected ones
+      const recipesSnap = await getDocs(
+        collection(firestore, `companies/${companyId}/recipes`),
+      );
+      const batch = writeBatch(firestore);
+
+      // Build updated ingredient cost map
+      const costMap: Record<string, number> = {};
+      for (const ing of ingredients) {
+        if (ing.id) costMap[ing.id] = ing.costPerUnit;
+      }
+      costMap[switchIngredient.id] = switchNewCost;
+
+      let updatedCount = 0;
+      for (const d of recipesSnap.docs) {
+        const r = d.data() as Recipe;
+        if (!r.ingredients?.some((ri) => ri.ingredientId === switchIngredient.id)) continue;
+
+        // Mirror the formula from src/app/recetas/page.tsx:559-566:
+        //   totalCost = sum(costPerUnit * quantity); costPerPortion = servings > 0 ? totalCost / servings : 0
+        const totalCost = r.ingredients.reduce((sum, ri) => {
+          const c = costMap[ri.ingredientId] ?? 0;
+          return sum + c * ri.quantity;
+        }, 0);
+        const newCostPerPortion = r.servings > 0 ? totalCost / r.servings : 0;
+
+        batch.update(d.ref, {
+          costPerPortion: newCostPerPortion,
+          updatedAt: new Date().toISOString(),
+        });
+        updatedCount += 1;
+      }
+
+      if (updatedCount > 0) {
+        await batch.commit();
+      }
+
+      toast({
+        title: 'Precio actualizado',
+        description: `Se actualizaron ${updatedCount} receta${updatedCount !== 1 ? 's' : ''}.`,
+      });
+      setSwitchOpen(false);
+      setSwitchIngredient(null);
+    } catch (err) {
+      console.error('Error switching price:', err);
+      toast({ title: 'Error al cambiar el precio', variant: 'destructive' });
+    } finally {
+      setSwitchExecuting(false);
+    }
+  };
 
   // ── Reorder Suggestions ─────────────────────────────────────────────────
   const reorderSuggestions = useMemo<ReorderSuggestion[]>(() => {
@@ -987,7 +1133,22 @@ export function IngredientsTab({ ingredients, isLoading, suppliers, companyId, u
                     <TableCell>
                       {ingredient.minStock} {ingredient.unit}
                     </TableCell>
-                    <TableCell>${ingredient.costPerUnit.toFixed(2)}</TableCell>
+                    <TableCell>
+                      <div className="flex flex-col gap-1">
+                        <span>${ingredient.costPerUnit.toFixed(2)}</span>
+                        {ingredient.catalogItemId ? (
+                          <BestPriceIndicator
+                            currentCost={ingredient.costPerUnit}
+                            bestPrice={bestPrices.get(ingredient.catalogItemId)}
+                            hasCatalogLink={true}
+                            onSwitchToBest={() => {
+                              const bp = bestPrices.get(ingredient.catalogItemId!);
+                              if (bp) openSwitchPrice(ingredient, bp.pricePerUnit);
+                            }}
+                          />
+                        ) : null}
+                      </div>
+                    </TableCell>
                     <TableCell><StockoutBadge days={ingredient.id ? daysUntilStockout[ingredient.id] : undefined} /></TableCell>
                     <TableCell>
                       {isLow ? (
@@ -1000,14 +1161,51 @@ export function IngredientsTab({ ingredients, isLoading, suppliers, companyId, u
                       )}
                     </TableCell>
                     <TableCell className="text-right">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => openMovementDialog(ingredient)}
-                      >
-                        <ArrowDownUp className="mr-1 h-3 w-3" />
-                        Registrar Movimiento
-                      </Button>
+                      <div className="flex items-center justify-end gap-1">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => openMovementDialog(ingredient)}
+                        >
+                          <ArrowDownUp className="mr-1 h-3 w-3" />
+                          Movimiento
+                        </Button>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button size="sm" variant="ghost" aria-label="Más acciones">
+                              <MoreHorizontal className="h-4 w-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            {ingredient.catalogItemId ? (
+                              <DropdownMenuItem onClick={() => openCompare(ingredient)}>
+                                <BarChart3 className="mr-2 h-4 w-4" />
+                                Comparar precios
+                              </DropdownMenuItem>
+                            ) : (
+                              <DropdownMenuItem onClick={() => openLink(ingredient)}>
+                                <Link2 className="mr-2 h-4 w-4" />
+                                Vincular a catálogo
+                              </DropdownMenuItem>
+                            )}
+                            {ingredient.catalogItemId && bestPrices.get(ingredient.catalogItemId) &&
+                              bestPrices.get(ingredient.catalogItemId)!.pricePerUnit < ingredient.costPerUnit ? (
+                              <>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem
+                                  onClick={() => {
+                                    const bp = bestPrices.get(ingredient.catalogItemId!);
+                                    if (bp) openSwitchPrice(ingredient, bp.pricePerUnit);
+                                  }}
+                                >
+                                  <ArrowDownUp className="mr-2 h-4 w-4" />
+                                  Cambiar al mejor precio
+                                </DropdownMenuItem>
+                              </>
+                            ) : null}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </div>
                     </TableCell>
                   </TableRow>
                 );
@@ -1016,6 +1214,64 @@ export function IngredientsTab({ ingredients, isLoading, suppliers, companyId, u
           </Table>
         </Card>
       )}
+
+      {/* Comparison Drawer (read-only from inventario) */}
+      <ComparisonDrawer
+        catalogItem={compareCatalogItem}
+        open={compareOpen && !compareLoading}
+        onClose={() => {
+          setCompareOpen(false);
+          setCompareCatalogItem(null);
+          setCompareCost(undefined);
+        }}
+        currentIngredientCost={compareCost}
+      />
+
+      {/* Link to catalog dialog */}
+      <LinkCatalogDialog
+        open={linkDialogOpen}
+        onClose={() => {
+          setLinkDialogOpen(false);
+          setLinkIngredient(null);
+        }}
+        ingredient={linkIngredient}
+        companyId={companyId}
+      />
+
+      {/* Switch price confirmation dialog */}
+      <Dialog open={switchOpen} onOpenChange={(o) => { if (!o) { setSwitchOpen(false); setSwitchIngredient(null); } }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Cambiar al mejor precio</DialogTitle>
+            <DialogDescription>
+              {switchIngredient ? (
+                <>
+                  {switchIngredient.name}: ${switchIngredient.costPerUnit.toFixed(2)} → ${switchNewCost.toFixed(2)}
+                </>
+              ) : null}
+            </DialogDescription>
+          </DialogHeader>
+          {switchLoading ? (
+            <div className="flex justify-center items-center py-6">
+              <Loader2 className="h-5 w-5 animate-spin mr-2" />
+              <span className="text-sm text-muted-foreground">Calculando impacto...</span>
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Esto actualizará el costo del ingrediente y recalculará {switchRecipeCount} receta{switchRecipeCount !== 1 ? 's' : ''}.
+            </p>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setSwitchOpen(false)} disabled={switchExecuting}>
+              Cancelar
+            </Button>
+            <Button onClick={executeSwitchPrice} disabled={switchLoading || switchExecuting}>
+              {switchExecuting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Confirmar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
