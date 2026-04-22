@@ -234,7 +234,7 @@ service cloud.firestore {
 
     match /companies/{companyId}/operationalCosts/{costId} {
       allow get, list: if request.auth != null && isMemberOrAdmin(companyId);
-      allow create, update: if request.auth != null && isUserAdmin(request.auth.uid)
+      allow create, update: if request.auth != null && isAdminLevel()
                              && request.resource.data.companyId == companyId;
       allow delete: if false;
     }
