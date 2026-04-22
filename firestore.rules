@@ -190,7 +190,7 @@ service cloud.firestore {
 
     match /companies/{companyId}/purchaseOrders/{orderId} {
       allow get, list: if request.auth != null && isMemberOrAdmin(companyId);
-      allow create, update: if request.auth != null && isOperationsOrAbove(request.auth.uid) && isMemberOrAdmin(companyId);
+      allow create, update: if request.auth != null && (isOperationsOrAbove(request.auth.uid) || isAdminLevel()) && isMemberOrAdmin(companyId);
       allow delete: if false;
     }
 

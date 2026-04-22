@@ -116,8 +116,10 @@ export function OrdenesAdminTab({ companies }: Props) {
     updateDocumentNonBlocking(ref, {
       status: 'paid',
       paidAt: new Date().toISOString(),
-    }).finally(() => setPendingId(null));
-    toast({ title: 'Orden marcada como pagada', description: po.supplierName });
+    })
+      .then(() => toast({ title: 'Orden marcada como pagada', description: po.supplierName }))
+      .catch(() => toast({ title: 'Error al marcar como pagada', description: po.supplierName, variant: 'destructive' }))
+      .finally(() => setPendingId(null));
   };
 
   return (
