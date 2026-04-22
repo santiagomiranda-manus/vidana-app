@@ -1,22 +1,23 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { collectionGroup, doc, orderBy, query, limit } from 'firebase/firestore';
+import { collection, collectionGroup, doc, orderBy, query, limit } from 'firebase/firestore';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { AlertCircle, CheckCircle2, ClipboardList, Package } from 'lucide-react';
-import { useFirebase, useCollection, useMemoFirebase } from '@/firebase';
+import { useFirebase, useCollection, useMemoFirebase, useUser } from '@/firebase';
 import { useToast } from '@/hooks/use-toast';
-import { updateDocumentNonBlocking } from '@/firebase/non-blocking-updates';
+import { updateDocumentNonBlocking, addDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 import { canonicalStatus, statusBadge } from '@/app/proveedores/components/shared/po-status';
 import { getStatusColors, getStatusLabel } from '@/lib/procurement';
-import type { Company, PurchaseOrder, PurchaseRequest } from '@/lib/types';
+import type { Company, OperationalCostCategory, PurchaseOrder, PurchaseRequest } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { PurchaseRequestDetailSheet } from './PurchaseRequestDetailSheet';
+import { MarkPaidDialog } from './MarkPaidDialog';
 import {
   Table,
   TableBody,
@@ -111,6 +112,9 @@ function SolicitudesSection({ companyNameById }: SolicitudesSectionProps) {
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [selectedPR, setSelectedPR] = useState<(PurchaseRequest & { id: string }) | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [pendingPR, setPendingPR] = useState<(PurchaseRequest & { id: string }) | null>(null);
+  const { user } = useUser();
 
   const prsQuery = useMemoFirebase(
     () =>
@@ -130,21 +134,36 @@ function SolicitudesSection({ companyNameById }: SolicitudesSectionProps) {
     [prs],
   );
 
-  const handleMarkPaid = (pr: PurchaseRequest & { id: string }) => {
-    if (!firestore || pendingId) return;
-    setPendingId(pr.id);
-    const ref = doc(firestore, `companies/${pr.companyId}/purchaseRequests/${pr.id}`);
-    updateDocumentNonBlocking(ref, {
-      status: 'pagado',
-      paidAt: new Date().toISOString(),
-    })
+  const handleConfirm = (costData: {
+    category: OperationalCostCategory;
+    description: string;
+    amount: number;
+    month: string;
+  }) => {
+    if (!firestore || !user || !pendingPR || pendingId) return;
+    setPendingId(pendingPR.id);
+    setDialogOpen(false);
+    const prRef = doc(firestore, `companies/${pendingPR.companyId}/purchaseRequests/${pendingPR.id}`);
+    const costsRef = collection(firestore, `companies/${pendingPR.companyId}/operationalCosts`);
+    Promise.all([
+      updateDocumentNonBlocking(prRef, { status: 'pagado', paidAt: new Date().toISOString() }),
+      addDocumentNonBlocking(costsRef as any, {
+        category: costData.category,
+        description: costData.description,
+        amount: costData.amount,
+        month: costData.month,
+        companyId: pendingPR.companyId,
+        createdAt: new Date().toISOString(),
+        createdBy: user.uid,
+      } as any),
+    ])
       .then(() => {
-        toast({ title: 'Solicitud marcada como pagada', description: pr.title });
+        toast({ title: 'Marcada como pagada y gasto registrado', description: pendingPR.title });
         setSheetOpen(false);
         setSelectedPR(null);
       })
-      .catch(() => toast({ title: 'Error al marcar como pagada', description: pr.title, variant: 'destructive' }))
-      .finally(() => setPendingId(null));
+      .catch(() => toast({ title: 'Error al procesar', description: pendingPR.title, variant: 'destructive' }))
+      .finally(() => { setPendingId(null); setPendingPR(null); });
   };
 
   return (
@@ -212,7 +231,7 @@ function SolicitudesSection({ companyNameById }: SolicitudesSectionProps) {
                           size="sm"
                           variant="outline"
                           className="h-7 text-xs"
-                          onClick={() => handleMarkPaid(pr)}
+                          onClick={() => { setPendingPR(pr); setDialogOpen(true); }}
                           disabled={pendingId === pr.id}
                         >
                           <CheckCircle2 className="h-3.5 w-3.5 mr-1" />
@@ -247,7 +266,19 @@ function SolicitudesSection({ companyNameById }: SolicitudesSectionProps) {
         open={sheetOpen}
         onOpenChange={setSheetOpen}
         companyName={selectedPR ? (companyNameById.get(selectedPR.companyId) ?? selectedPR.companyId) : undefined}
-        onMarkPaid={selectedPR?.status === 'aprobado' ? () => handleMarkPaid(selectedPR!) : undefined}
+        onMarkPaid={
+          selectedPR?.status === 'aprobado'
+            ? () => { setPendingPR(selectedPR!); setDialogOpen(true); }
+            : undefined
+        }
+      />
+      <MarkPaidDialog
+        pr={pendingPR}
+        companyName={pendingPR ? (companyNameById.get(pendingPR.companyId) ?? pendingPR.companyId) : ''}
+        open={dialogOpen}
+        onOpenChange={setDialogOpen}
+        onConfirm={handleConfirm}
+        isPending={!!pendingId}
       />
     </div>
   );
