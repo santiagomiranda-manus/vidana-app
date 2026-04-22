@@ -155,7 +155,10 @@ function SolicitudesSection({ companyNameById }: SolicitudesSectionProps) {
         companyId: pendingPR.companyId,
         createdAt: new Date().toISOString(),
         createdBy: user.uid,
-      } as any),
+      } as any).then((ref) => {
+        if (ref === null) throw new Error('No se pudo registrar el gasto');
+        return ref;
+      }),
     ])
       .then(() => {
         toast({ title: 'Marcada como pagada y gasto registrado', description: pendingPR.title });
@@ -276,9 +279,12 @@ function SolicitudesSection({ companyNameById }: SolicitudesSectionProps) {
         pr={pendingPR}
         companyName={pendingPR ? (companyNameById.get(pendingPR.companyId) ?? pendingPR.companyId) : ''}
         open={dialogOpen}
-        onOpenChange={setDialogOpen}
+        onOpenChange={(open) => {
+          setDialogOpen(open);
+          if (!open) setPendingPR(null);
+        }}
         onConfirm={handleConfirm}
-        isPending={!!pendingId}
+        isPending={pendingId !== null && pendingId === pendingPR?.id}
       />
     </div>
   );
