@@ -7,7 +7,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { Loader2, Send } from 'lucide-react';
+import { Loader2, Send, CheckCircle2 } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
 import type { PurchaseRequest, PurchaseRequestComment } from '@/lib/types';
@@ -36,20 +36,24 @@ interface PurchaseRequestDetailSheetProps {
   pr: PurchaseRequest | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  currentUserUid: string;
-  currentUserName: string;
-  currentUserRole: string;
+  currentUserUid?: string;
+  currentUserName?: string;
+  currentUserRole?: string;
   onAddComment?: (prId: string, comment: PurchaseRequestComment) => Promise<void>;
+  companyName?: string;
+  onMarkPaid?: () => void;
 }
 
 export function PurchaseRequestDetailSheet({
   pr,
   open,
   onOpenChange,
-  currentUserUid,
-  currentUserName,
-  currentUserRole,
+  currentUserUid = '',
+  currentUserName = '',
+  currentUserRole = '',
   onAddComment,
+  companyName,
+  onMarkPaid,
 }: PurchaseRequestDetailSheetProps) {
   const [commentText, setCommentText] = useState('');
   const [submittingComment, setSubmittingComment] = useState(false);
@@ -60,7 +64,7 @@ export function PurchaseRequestDetailSheet({
   const step = getApprovalStep(pr.status);
 
   const handleAddComment = async () => {
-    if (!commentText.trim() || !onAddComment || !pr.id) return;
+    if (!commentText.trim() || !onAddComment || !pr.id || !currentUserUid) return;
     setSubmittingComment(true);
     const comment: PurchaseRequestComment = {
       uid: currentUserUid,
@@ -92,6 +96,9 @@ export function PurchaseRequestDetailSheet({
             )}
             <Badge variant="secondary">{CATEGORY_LABELS[pr.category] ?? pr.category}</Badge>
           </div>
+          {companyName && (
+            <p className="text-sm text-muted-foreground mt-1">{companyName}</p>
+          )}
         </SheetHeader>
 
         <div className="mt-6 space-y-6">
@@ -113,6 +120,13 @@ export function PurchaseRequestDetailSheet({
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">Descripción</p>
               <p className="text-sm text-muted-foreground">{pr.description}</p>
             </div>
+          )}
+
+          {onMarkPaid && pr.status === 'aprobado' && (
+            <Button className="w-full" onClick={onMarkPaid}>
+              <CheckCircle2 className="h-4 w-4 mr-2" />
+              Marcar como pagada
+            </Button>
           )}
 
           {/* Items table */}
