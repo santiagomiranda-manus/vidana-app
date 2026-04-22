@@ -69,12 +69,12 @@ export function MarkPaidDialog({
   const [month, setMonth] = useState('');
 
   useEffect(() => {
-    if (!pr) return;
+    if (!pr || !open) return;
     setCategory(PR_TO_COST_CATEGORY[pr.category]);
     setDescription(pr.title);
     setAmountStr(String(pr.totalAmount));
     setMonth(format(new Date(), 'yyyy-MM'));
-  }, [pr]);
+  }, [pr, open]);
 
   const handleConfirm = () => {
     const amount = parseFloat(amountStr);
