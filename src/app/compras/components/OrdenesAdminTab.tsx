@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { collectionGroup, doc, orderBy, query, limit } from 'firebase/firestore';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { CheckCircle2, Package } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Package } from 'lucide-react';
 import { useFirebase, useCollection, useMemoFirebase } from '@/firebase';
 import { useToast } from '@/hooks/use-toast';
 import { updateDocumentNonBlocking } from '@/firebase/non-blocking-updates';
@@ -13,6 +13,7 @@ import type { Company, PurchaseOrder } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import {
   Table,
   TableBody,
@@ -101,7 +102,7 @@ export function OrdenesAdminTab({ companies }: Props) {
         : null,
     [firestore, pageLimit],
   );
-  const { data: pos, isLoading } = useCollection<PurchaseOrder>(posQuery);
+  const { data: pos, isLoading, error } = useCollection<PurchaseOrder>(posQuery);
 
   const validPOs = useMemo(
     () => (pos ?? []).filter((p): p is PurchaseOrder & { id: string } => !!p.id && !!p.companyId),
@@ -130,6 +131,17 @@ export function OrdenesAdminTab({ companies }: Props) {
           Todas las órdenes generadas en todas las cocinas.
         </p>
       </div>
+
+      {error && (
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertDescription>
+            {error.code === 'failed-precondition'
+              ? 'El índice de Firestore aún se está construyendo. Vuelve en unos minutos.'
+              : `Error al cargar órdenes: ${error.message}`}
+          </AlertDescription>
+        </Alert>
+      )}
 
       {isLoading ? (
         <div className="rounded-md border overflow-x-auto">
