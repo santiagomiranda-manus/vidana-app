@@ -54,6 +54,22 @@ function SkeletonRows() {
   );
 }
 
+function POTableHeader() {
+  return (
+    <TableHeader>
+      <TableRow>
+        <TableHead>Cocina</TableHead>
+        <TableHead>Proveedor</TableHead>
+        <TableHead className="text-right">Ítems</TableHead>
+        <TableHead className="text-right">Total</TableHead>
+        <TableHead>Estado</TableHead>
+        <TableHead>Fecha</TableHead>
+        <TableHead>Acciones</TableHead>
+      </TableRow>
+    </TableHeader>
+  );
+}
+
 interface Props {
   companies: Company[];
 }
@@ -62,6 +78,7 @@ export function OrdenesAdminTab({ companies }: Props) {
   const { firestore } = useFirebase();
   const { toast } = useToast();
   const [pageLimit, setPageLimit] = useState(PAGE_SIZE);
+  const [pendingId, setPendingId] = useState<string | null>(null);
 
   // Build a companyId → name lookup from the already-loaded companies list.
   const companyNameById = useMemo(() => {
@@ -92,13 +109,14 @@ export function OrdenesAdminTab({ companies }: Props) {
   );
 
   const handleMarkPaid = (po: PurchaseOrder & { id: string }) => {
-    if (!firestore) return;
+    if (!firestore || pendingId) return;
+    setPendingId(po.id);
     // Write to the per-company subcollection path — that's where the doc lives.
     const ref = doc(firestore, `companies/${po.companyId}/purchaseOrders/${po.id}`);
     updateDocumentNonBlocking(ref, {
       status: 'paid',
       paidAt: new Date().toISOString(),
-    });
+    }).finally(() => setPendingId(null));
     toast({ title: 'Orden marcada como pagada', description: po.supplierName });
   };
 
@@ -114,17 +132,7 @@ export function OrdenesAdminTab({ companies }: Props) {
       {isLoading ? (
         <div className="rounded-md border overflow-x-auto">
           <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Cocina</TableHead>
-                <TableHead>Proveedor</TableHead>
-                <TableHead className="text-right">Ítems</TableHead>
-                <TableHead className="text-right">Total</TableHead>
-                <TableHead>Estado</TableHead>
-                <TableHead>Fecha</TableHead>
-                <TableHead>Acciones</TableHead>
-              </TableRow>
-            </TableHeader>
+            <POTableHeader />
             <TableBody><SkeletonRows /></TableBody>
           </Table>
         </div>
@@ -138,17 +146,7 @@ export function OrdenesAdminTab({ companies }: Props) {
         <div className="space-y-4">
           <div className="rounded-md border overflow-x-auto">
             <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Cocina</TableHead>
-                  <TableHead>Proveedor</TableHead>
-                  <TableHead className="text-right">Ítems</TableHead>
-                  <TableHead className="text-right">Total</TableHead>
-                  <TableHead>Estado</TableHead>
-                  <TableHead>Fecha</TableHead>
-                  <TableHead>Acciones</TableHead>
-                </TableRow>
-              </TableHeader>
+              <POTableHeader />
               <TableBody>
                 {validPOs.map((po) => {
                   const s = canonicalStatus(po.status);
@@ -175,6 +173,7 @@ export function OrdenesAdminTab({ companies }: Props) {
                             variant="outline"
                             className="h-7 text-xs"
                             onClick={() => handleMarkPaid(po)}
+                            disabled={pendingId === po.id}
                           >
                             <CheckCircle2 className="h-3.5 w-3.5 mr-1" />
                             Marcar pagada
@@ -190,6 +189,7 @@ export function OrdenesAdminTab({ companies }: Props) {
             </Table>
           </div>
 
+          {/* pos (not validPOs) — validPOs may be shorter if legacy docs lack companyId */}
           {pos && pos.length >= pageLimit && (
             <div className="flex justify-center">
               <Button
