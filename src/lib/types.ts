@@ -460,7 +460,8 @@ export type OperationalCostCategory =
   | 'capacitacion'
   | 'seguros'
   | 'servicios'
-  | 'otro';
+  | 'otro'
+  | 'reembolso';
 
 export interface OperationalCost {
   id?: string;

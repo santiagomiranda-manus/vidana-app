@@ -49,6 +49,7 @@ const OPERATIONAL_COST_CATEGORIES: { value: OperationalCostCategory; label: stri
   { value: 'seguros', label: 'Seguros' },
   { value: 'servicios', label: 'Servicios (gas, agua, luz)' },
   { value: 'otro', label: 'Otro' },
+  { value: 'reembolso', label: 'Reembolso' },
 ];
 
 const categoryLabel = (cat: OperationalCostCategory) =>
