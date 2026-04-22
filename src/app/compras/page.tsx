@@ -14,7 +14,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { Loader2, Plus, FileCheck, ClipboardList, PenLine, Building, ChevronDown, Trash2 } from 'lucide-react';
+import { Loader2, Plus, FileCheck, ClipboardList, PenLine, Building, ChevronDown, Trash2, Package } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useToast } from '@/hooks/use-toast';
@@ -30,6 +30,7 @@ import { PurchaseRequestForm } from './components/PurchaseRequestForm';
 import { PurchaseRequestDetailSheet } from './components/PurchaseRequestDetailSheet';
 import { ApproverView } from './components/ApproverView';
 import { ShareholderView } from './components/ShareholderView';
+import { OrdenesAdminTab } from './components/OrdenesAdminTab';
 
 const CREATOR_ROLES = ['admin', 'operations'];
 const APPROVER_ROLES = ['coo', 'finanzas', 'ceo'];
@@ -56,7 +57,7 @@ export default function ComprasPage() {
 
   const { userProfile, isLoading: profileLoading } = useUserProfile();
 
-  const [activeTab, setActiveTab] = useState<'list' | 'new' | 'approvals'>('list');
+  const [activeTab, setActiveTab] = useState<'list' | 'new' | 'approvals' | 'ordenes'>('list');
   const [editingPr, setEditingPr] = useState<PurchaseRequest | null>(null);
   const [detailPr, setDetailPr] = useState<PurchaseRequest | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -402,7 +403,7 @@ export default function ComprasPage() {
       <div className="p-4 md:p-6">
         <PageHeader title="Compras" subtitle="Solicitudes de compra" />
         {CompanySelector && <div className="mb-4">{CompanySelector}</div>}
-        <Tabs value={activeTab} onValueChange={v => { setActiveTab(v as 'list' | 'new' | 'approvals'); setEditingPr(null); }}>
+        <Tabs value={activeTab} onValueChange={v => { setActiveTab(v as 'list' | 'new' | 'approvals' | 'ordenes'); setEditingPr(null); }}>
           <div className="mb-4 overflow-x-auto">
             <TabsList className="w-full sm:w-auto">
               <TabsTrigger value="list">
@@ -417,6 +418,12 @@ export default function ComprasPage() {
                 <TabsTrigger value="approvals">
                   <FileCheck className="h-4 w-4 mr-1.5" />
                   Aprobaciones
+                </TabsTrigger>
+              )}
+              {isAdmin && (
+                <TabsTrigger value="ordenes">
+                  <Package className="h-4 w-4 mr-1.5" />
+                  Órdenes
                 </TabsTrigger>
               )}
             </TabsList>
@@ -542,6 +549,11 @@ export default function ComprasPage() {
                   onAddComment={handleAddComment}
                 />
               )}
+            </TabsContent>
+          )}
+          {isAdmin && (
+            <TabsContent value="ordenes">
+              <OrdenesAdminTab companies={allCompanies ?? []} />
             </TabsContent>
           )}
         </Tabs>
