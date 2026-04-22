@@ -302,7 +302,8 @@ export type PurchaseRequestStatus =
   | 'pendiente_accionistas'
   | 'aprobado'
   | 'rechazado'
-  | 'cancelado';
+  | 'cancelado'
+  | 'pagado';
 
 export type PurchaseRequestCategory =
   | 'insumos'
@@ -374,6 +375,7 @@ export interface PurchaseRequest {
   createdAt: string;           // ISO-8601
   updatedAt: string;           // ISO-8601
   approvedAt?: string;         // ISO-8601 — set when status → aprobado
+  paidAt?: string;             // ISO-8601 — set when status → pagado
   // Reminder tracking
   lastStatusChangedAt: string; // ISO-8601 — reset on every status change
   remindersSent: {

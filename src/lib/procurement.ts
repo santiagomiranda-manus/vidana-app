@@ -39,6 +39,7 @@ export function getStatusLabel(status: PurchaseRequestStatus): string {
     aprobado: 'Aprobado',
     rechazado: 'Rechazado',
     cancelado: 'Cancelado',
+    pagado: 'Pagado',
   };
   return labels[status] ?? status;
 }
@@ -67,6 +68,8 @@ export function getStatusColors(status: PurchaseRequestStatus): {
       return { dot: 'bg-red-500', text: 'text-red-700', bg: 'bg-red-50', border: 'border-red-200' };
     case 'cancelado':
       return { dot: 'bg-slate-300', text: 'text-slate-500', bg: 'bg-slate-50', border: 'border-slate-100' };
+    case 'pagado':
+      return { dot: 'bg-green-500', text: 'text-green-700', bg: 'bg-green-100', border: 'border-green-200' };
   }
 }
 
