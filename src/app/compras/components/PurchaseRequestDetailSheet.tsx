@@ -23,7 +23,7 @@ const APPROVAL_STEPS = [
 
 function stepState(pr: PurchaseRequest, stepKey: string): 'done' | 'current' | 'pending' | 'rejected' {
   if (pr.status === 'rechazado' && pr.rejectedStep === stepKey) return 'rejected';
-  const order = ['pendiente_coo', 'pendiente_finanzas', 'pendiente_ceo', 'pendiente_accionistas', 'aprobado'];
+  const order = ['pendiente_coo', 'pendiente_finanzas', 'pendiente_ceo', 'pendiente_accionistas', 'aprobado', 'pagado'];
   const prIdx = order.indexOf(pr.status);
   const stepIdx = order.indexOf(stepKey);
   if (prIdx === -1) return 'pending';
