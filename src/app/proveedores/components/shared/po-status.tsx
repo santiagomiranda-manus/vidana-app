@@ -31,7 +31,7 @@ export function statusLabel(s: CanonicalStatus): string {
   }
 }
 
-export function statusBadge(s: CanonicalStatus): JSX.Element {
+export function statusBadge(s: CanonicalStatus) {
   switch (s) {
     case 'draft':
       return <Badge variant="secondary">{statusLabel(s)}</Badge>;
