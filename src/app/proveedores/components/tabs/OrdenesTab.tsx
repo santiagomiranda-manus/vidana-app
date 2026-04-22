@@ -12,7 +12,6 @@ import { isAdminRole } from '@/lib/constants';
 import { updateDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 import type { Company, PurchaseOrder, Supplier } from '@/lib/types';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -49,6 +48,7 @@ import { ErrorBoundary } from '@/components/ui/error-boundary';
 import { EmptyState } from '@/components/ui/empty-state';
 import { POSendDialog } from '@/app/proveedores/components/shared/POSendDialog';
 import { SectionErrorFallback } from '@/app/proveedores/components/shared/SectionErrorFallback';
+import { canonicalStatus, statusLabel, statusBadge, type CanonicalStatus } from '@/app/proveedores/components/shared/po-status';
 
 const PAGE_SIZE = 25;
 
@@ -65,66 +65,6 @@ function formatDate(iso: string): string {
     return format(new Date(iso), "d MMM yyyy, HH:mm", { locale: es });
   } catch {
     return iso;
-  }
-}
-
-// Normalize legacy Spanish values to the new English lifecycle for UI decisions.
-type CanonicalStatus = 'draft' | 'sent' | 'confirmed' | 'received' | 'cancelled';
-
-function canonicalStatus(status: PurchaseOrder['status']): CanonicalStatus {
-  switch (status) {
-    case 'borrador':
-      return 'draft';
-    case 'enviado':
-      return 'sent';
-    case 'recibido':
-      return 'received';
-    case 'draft':
-    case 'sent':
-    case 'confirmed':
-    case 'received':
-    case 'cancelled':
-      return status;
-    default:
-      return 'draft';
-  }
-}
-
-function statusLabel(s: CanonicalStatus): string {
-  switch (s) {
-    case 'draft':
-      return 'Borrador';
-    case 'sent':
-      return 'Enviada';
-    case 'confirmed':
-      return 'Confirmada';
-    case 'received':
-      return 'Recibida';
-    case 'cancelled':
-      return 'Cancelada';
-  }
-}
-
-function statusBadge(s: CanonicalStatus): JSX.Element {
-  switch (s) {
-    case 'draft':
-      return <Badge variant="secondary">{statusLabel(s)}</Badge>;
-    case 'sent':
-      return <Badge variant="default">{statusLabel(s)}</Badge>;
-    case 'confirmed':
-      return (
-        <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 hover:bg-emerald-100 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-800">
-          {statusLabel(s)}
-        </Badge>
-      );
-    case 'received':
-      return (
-        <Badge className="bg-emerald-600 text-white hover:bg-emerald-600">
-          {statusLabel(s)}
-        </Badge>
-      );
-    case 'cancelled':
-      return <Badge variant="outline" className="text-muted-foreground">{statusLabel(s)}</Badge>;
   }
 }
 
