@@ -189,6 +189,7 @@ export type PurchaseOrderStatus =
   | 'sent'
   | 'confirmed'
   | 'received'
+  | 'paid'        // payment confirmed — final state
   | 'cancelled';
 
 export interface Ingredient {
@@ -288,6 +289,7 @@ export interface PurchaseOrder {
   sentTo?: string;           // supplier email at send time
   confirmedAt?: string;      // ISO — when supplier confirmed
   confirmToken?: string;     // signed JWT payload hash; server-validated
+  paidAt?: string;           // ISO-8601 — set when status transitions to 'paid'
 }
 
 // ─── Procurement (Compras) ────────────────────────────────────────────────────
