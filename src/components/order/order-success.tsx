@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { CheckCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
@@ -53,7 +53,9 @@ interface OrderSuccessProps {
 
 export function OrderSuccess({ orderNumber, onDismiss }: OrderSuccessProps) {
   const router = useRouter();
+  const reduceMotion = useReducedMotion();
   const [confetti] = useState(generateConfetti);
+  const showConfetti = !reduceMotion;
 
   // Auto-dismiss after 8 seconds
   useEffect(() => {
@@ -71,24 +73,28 @@ export function OrderSuccess({ orderNumber, onDismiss }: OrderSuccessProps) {
         className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 backdrop-blur-sm"
       >
         {/* Confetti CSS */}
-        <style>{confettiKeyframes}</style>
+        {showConfetti && <style>{confettiKeyframes}</style>}
 
-        {/* Confetti dots */}
-        {confetti.map((c) => (
-          <div
-            key={c.id}
-            className="absolute rounded-full pointer-events-none"
-            style={{
-              left: `${c.left}%`,
-              top: '-10px',
-              width: c.size,
-              height: c.size,
-              backgroundColor: c.color,
-              animation: `confetti-fall ${c.duration}s ${c.delay}s ease-in forwards`,
-              transform: `rotate(${c.rotation}deg)`,
-            }}
-          />
-        ))}
+        {/* Confetti dots — purely decorative, hidden from AT, suppressed under reduced-motion */}
+        {showConfetti && (
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+            {confetti.map((c) => (
+              <div
+                key={c.id}
+                className="absolute rounded-full"
+                style={{
+                  left: `${c.left}%`,
+                  top: '-10px',
+                  width: c.size,
+                  height: c.size,
+                  backgroundColor: c.color,
+                  animation: `confetti-fall ${c.duration}s ${c.delay}s ease-in forwards`,
+                  transform: `rotate(${c.rotation}deg)`,
+                }}
+              />
+            ))}
+          </div>
+        )}
 
         {/* Content card */}
         <motion.div

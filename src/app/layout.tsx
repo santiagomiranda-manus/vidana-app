@@ -6,6 +6,8 @@ import { UserProfileProvider } from '@/context/user-profile-context';
 import { Toaster } from '@/components/ui/toaster';
 import { GoogleAnalytics } from '@/components/google-analytics';
 import { CookieConsent } from '@/components/cookie-consent';
+import { ServiceWorkerRegister } from '@/components/sw-register';
+import { CapacitorInit } from '@/components/capacitor-init';
 import './globals.css';
 
 export const viewport = {
@@ -149,6 +151,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body className="font-sans antialiased">
         <GoogleAnalytics />
+        <ServiceWorkerRegister />
+        <CapacitorInit />
         <FirebaseProviderWrapper>
           <UserProfileProvider>
             {children}

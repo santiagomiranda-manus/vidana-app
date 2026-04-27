@@ -20,6 +20,9 @@ import { useCart } from '@/context/cart-context';
 import { useUserProfile } from '@/context/user-profile-context';
 import { useToast } from '@/hooks/use-toast';
 import type { Company } from '@/lib/types';
+import { isRestaurantOpen, getNextOpenTime, isOpenAt } from '@/lib/operating-hours';
+import { haptic } from '@/lib/haptics';
+import { trackOrderEvent } from '@/lib/order-analytics';
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
@@ -68,6 +71,12 @@ export default function CartPage() {
   );
   const [submitting, setSubmitting] = useState(false);
 
+  // §7.1 cart_open instrumentation
+  useEffect(() => {
+    trackOrderEvent('cart_open', { items: cart.totalItems });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // ── Data fetching ──────────────────────────────────────────────────────────
 
   const { userProfile, isLoading: profileLoading } = useUserProfile();
@@ -88,7 +97,15 @@ export default function CartPage() {
 
   const paymentMethods = company?.paymentMethods ?? ['nomina'];
   const takeAwayEnabled = company?.takeAwayEnabled ?? false;
-  const timeSlots = useMemo(() => generateTimeSlots(), []);
+  const operatingHoursForSlots = company?.operatingHours;
+  const timeSlots = useMemo(() => {
+    const all = generateTimeSlots();
+    // §1.6 fix: when hours are configured, only offer slots that fall inside them.
+    if (operatingHoursForSlots && operatingHoursForSlots.length > 0) {
+      return all.filter((s) => isOpenAt(operatingHoursForSlots, new Date(s.value)));
+    }
+    return all;
+  }, [operatingHoursForSlots]);
 
   // Ensure the cart payment method is valid for this company
   const effectivePaymentMethod = paymentMethods.includes(
@@ -97,12 +114,27 @@ export default function CartPage() {
     ? cart.paymentMethod
     : paymentMethods[0];
 
-  // Sync if it drifted (must be in useEffect, not during render)
+  // §1.4 Sync if it drifted — narrow deps to primitive payment method, not the cart object.
+  const setPaymentMethod = cart.setPaymentMethod;
   useEffect(() => {
     if (effectivePaymentMethod !== cart.paymentMethod) {
-      cart.setPaymentMethod(effectivePaymentMethod);
+      setPaymentMethod(effectivePaymentMethod);
     }
-  }, [effectivePaymentMethod, cart]);
+  }, [effectivePaymentMethod, cart.paymentMethod, setPaymentMethod]);
+
+  // §1.6 + §9.3 Restaurant open/closed state
+  const operatingHours = company?.operatingHours;
+  const closedGateEnabled = company?.orderPortalFlags?.closedGateEnabled ?? true;
+  const hasHours = !!(operatingHours && operatingHours.length > 0);
+  const isOpenNow = hasHours ? isRestaurantOpen(operatingHours) : true;
+  const nextOpenLabel = !isOpenNow ? getNextOpenTime(operatingHours) : null;
+
+  // Force "schedule" mode when closed (so user can pick a future slot instead of being blocked).
+  useEffect(() => {
+    if (!isOpenNow && scheduleMode === 'now') {
+      setScheduleMode('schedule');
+    }
+  }, [isOpenNow, scheduleMode]);
 
   // ── Handlers ───────────────────────────────────────────────────────────────
 
@@ -118,14 +150,46 @@ export default function CartPage() {
     if (!firestore || !user || !userProfile || !companyId || cart.items.length === 0)
       return;
 
+    // §1.6 Closed-restaurant gate — when closed, require a valid scheduled slot regardless of mode.
+    if (closedGateEnabled && !isOpenNow && !cart.scheduledFor) {
+      trackOrderEvent('restaurant_closed_blocked');
+      haptic('warning');
+      toast({
+        variant: 'destructive',
+        title: 'Cocina cerrada',
+        description: nextOpenLabel
+          ? `Programa tu orden. Pr\u00F3xima apertura: ${nextOpenLabel}.`
+          : 'Programa tu orden para m\u00E1s tarde.',
+      });
+      return;
+    }
+
+    // §1.6 fix: validate the chosen slot still falls within operating hours.
+    if (
+      closedGateEnabled &&
+      cart.scheduledFor &&
+      operatingHoursForSlots &&
+      operatingHoursForSlots.length > 0 &&
+      !isOpenAt(operatingHoursForSlots, new Date(cart.scheduledFor))
+    ) {
+      haptic('warning');
+      toast({
+        variant: 'destructive',
+        title: 'Horario no disponible',
+        description: 'Elige un horario dentro del servicio.',
+      });
+      return;
+    }
+
+    haptic('medium');
     setSubmitting(true);
     try {
-      // 1. Generate order number from timestamp (avoids composite index requirement)
+      // 1. Generate order number — wider 6-digit space to reduce collision risk under load.
       const consumptionsRef = collection(
         firestore,
         `companies/${companyId}/consumptions`
       );
-      const nextOrderNumber = Math.floor(Date.now() / 1000) % 100000;
+      const nextOrderNumber = Date.now() % 1_000_000;
 
       // 2. Build the Consumption document
       const consumptionDoc = {
@@ -166,11 +230,21 @@ export default function CartPage() {
       };
 
       // 3. Write to Firestore
-      await addDoc(consumptionsRef, consumptionDoc);
+      const writtenDoc = await addDoc(consumptionsRef, consumptionDoc);
+
+      // §7.1 Order confirmed
+      trackOrderEvent('order_confirm', {
+        order_number: nextOrderNumber,
+        items: cart.totalItems,
+        total: cart.totalAmount,
+        scheduled: !!cart.scheduledFor,
+        order_type: cart.orderType,
+      });
+      haptic('success');
 
       // 4. Clear cart & navigate
       cart.clearCart();
-      router.push(`/order/orders?success=${nextOrderNumber}`);
+      router.push(`/order/orders?success=${nextOrderNumber}&docId=${writtenDoc.id}`);
     } catch (err) {
       console.error('Failed to submit order:', err);
       toast({
@@ -180,26 +254,39 @@ export default function CartPage() {
       });
       setSubmitting(false);
     }
-  }, [firestore, user, userProfile, companyId, cart, router]);
+  }, [firestore, user, userProfile, companyId, cart, router, toast, closedGateEnabled, isOpenNow, nextOpenLabel, operatingHoursForSlots]);
 
   // ── Empty cart ─────────────────────────────────────────────────────────────
 
   if (cart.items.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-24 text-center px-6">
-        <div className="h-16 w-16 rounded-full bg-muted/50 flex items-center justify-center mb-4">
-          <ShoppingBag className="h-8 w-8 text-muted-foreground" />
+      <div className="flex flex-col flex-1">
+        {/* Header — keep back button visible even when empty */}
+        <div className="flex items-center gap-3 px-4 py-3">
+          <button
+            onClick={() => router.push('/order')}
+            aria-label="Volver al men\u00FA"
+            className="h-9 w-9 rounded-full flex items-center justify-center hover:bg-muted/60 transition-colors"
+          >
+            <ArrowLeft className="h-5 w-5" />
+          </button>
+          <h1 className="text-lg font-semibold">Tu orden</h1>
         </div>
-        <p className="text-lg font-semibold">Tu carrito esta vacio</p>
-        <p className="text-sm text-muted-foreground mt-1.5">
-          Agrega platillos desde el menu
-        </p>
-        <button
-          onClick={() => router.push('/order')}
-          className="mt-6 px-8 py-3 bg-primary text-white rounded-full text-sm font-semibold hover:bg-primary/90 transition-colors"
-        >
-          Explorar menu
-        </button>
+        <div className="flex flex-col items-center justify-center flex-1 py-20 text-center px-6">
+          <div className="h-16 w-16 rounded-full bg-muted/50 flex items-center justify-center mb-4">
+            <ShoppingBag className="h-8 w-8 text-muted-foreground" />
+          </div>
+          <p className="text-lg font-semibold">Tu carrito est{'\u00E1'} vac{'\u00ED'}o</p>
+          <p className="text-sm text-muted-foreground mt-1.5">
+            Agrega platillos desde el men{'\u00FA'}
+          </p>
+          <button
+            onClick={() => router.push('/order')}
+            className="mt-6 px-8 py-3 bg-primary text-white rounded-full text-sm font-semibold hover:bg-primary/90 transition-colors"
+          >
+            Explorar men{'\u00FA'}
+          </button>
+        </div>
       </div>
     );
   }
@@ -212,6 +299,7 @@ export default function CartPage() {
       <div className="flex items-center gap-3 px-4 py-3">
         <button
           onClick={() => router.push('/order')}
+          aria-label="Volver al menú"
           className="h-9 w-9 rounded-full flex items-center justify-center hover:bg-muted/60 transition-colors"
         >
           <ArrowLeft className="h-5 w-5" />
@@ -307,6 +395,7 @@ export default function CartPage() {
                                 ? cart.removeItem(index)
                                 : cart.updateQuantity(index, item.quantity - 1)
                             }
+                            aria-label={item.quantity <= 1 ? `Quitar ${item.menuItem.name} del carrito` : `Disminuir cantidad de ${item.menuItem.name}`}
                             className="h-8 w-8 flex items-center justify-center hover:bg-muted/60 transition-colors rounded-l-full"
                           >
                             {item.quantity <= 1 ? (
@@ -322,6 +411,7 @@ export default function CartPage() {
                             onClick={() =>
                               cart.updateQuantity(index, item.quantity + 1)
                             }
+                            aria-label={`Aumentar cantidad de ${item.menuItem.name}`}
                             className="h-8 w-8 flex items-center justify-center hover:bg-muted/60 transition-colors rounded-r-full"
                           >
                             <Plus className="h-3.5 w-3.5" />
@@ -378,36 +468,69 @@ export default function CartPage() {
             </div>
           )}
 
-          {/* Schedule */}
+          {/* Schedule — §9.3 Hide toggle by default; surface "Programar" as a link when open. */}
           <div className="space-y-2.5">
-            <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              Cuando lo quieres?
-            </p>
-            <div className="inline-flex rounded-full border border-border/40 bg-background p-0.5">
-              {(
-                [
-                  { key: 'now', label: 'Ahora' },
-                  { key: 'schedule', label: 'Programar' },
-                ] as const
-              ).map(({ key, label }) => (
-                <button
-                  key={key}
-                  onClick={() => handleScheduleModeChange(key)}
-                  className={`px-5 py-2 rounded-full text-sm font-medium transition-all flex items-center gap-1.5 ${
-                    scheduleMode === key
-                      ? 'bg-foreground text-background shadow-sm'
-                      : 'text-muted-foreground hover:text-foreground'
-                  }`}
-                >
-                  {key === 'schedule' && (
-                    <Clock className="h-3.5 w-3.5" />
+            {(() => {
+              const closedForcedSchedule = !isOpenNow && closedGateEnabled;
+              const showToggle = closedForcedSchedule
+                ? false
+                : scheduleMode === 'schedule' || !!cart.scheduledFor;
+              return (
+                <>
+                  <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                    {closedForcedSchedule ? 'Programa tu orden' : `${'\u00BF'}Cu${'\u00E1'}ndo lo quieres?`}
+                  </p>
+                  {showToggle && (
+                    <div className="inline-flex rounded-full border border-border/40 bg-background p-0.5">
+                      {(
+                        [
+                          { key: 'now', label: 'Ahora' },
+                          { key: 'schedule', label: 'Programar' },
+                        ] as const
+                      ).map(({ key, label }) => (
+                        <button
+                          key={key}
+                          onClick={() => handleScheduleModeChange(key)}
+                          className={`px-5 py-2 rounded-full text-sm font-medium transition-all flex items-center gap-1.5 ${
+                            scheduleMode === key
+                              ? 'bg-foreground text-background shadow-sm'
+                              : 'text-muted-foreground hover:text-foreground'
+                          }`}
+                        >
+                          {key === 'schedule' && <Clock className="h-3.5 w-3.5" />}
+                          {label}
+                        </button>
+                      ))}
+                    </div>
                   )}
-                  {label}
-                </button>
-              ))}
-            </div>
+                  {!showToggle && !closedForcedSchedule && (
+                    <button
+                      type="button"
+                      onClick={() => handleScheduleModeChange('schedule')}
+                      className="text-xs font-medium text-primary hover:text-primary/80 underline-offset-2 hover:underline flex items-center gap-1.5"
+                    >
+                      <Clock className="h-3.5 w-3.5" />
+                      Programar para m{'\u00E1'}s tarde
+                    </button>
+                  )}
+                </>
+              );
+            })()}
+            {/* §2.6 Estimated ready-time under "Ahora" */}
+            {scheduleMode === 'now' && isOpenNow && company?.estimatedPrepTime && (
+              <p className="text-xs text-muted-foreground flex items-center gap-1.5">
+                <Clock className="h-3 w-3" />
+                Listo en aprox. {company.estimatedPrepTime}
+              </p>
+            )}
+            {/* §1.6 Closed-restaurant hint */}
+            {!isOpenNow && (
+              <p className="text-xs text-amber-700 bg-amber-50 px-3 py-2 rounded-lg">
+                {nextOpenLabel ? `El comedor abre ${nextOpenLabel.toLowerCase()}.` : 'Cocina cerrada.'} Programa tu orden.
+              </p>
+            )}
             <AnimatePresence>
-              {scheduleMode === 'schedule' && (
+              {(scheduleMode === 'schedule' || (!isOpenNow && closedGateEnabled)) && (
                 <motion.div
                   initial={{ opacity: 0, height: 0 }}
                   animate={{ opacity: 1, height: 'auto' }}
@@ -467,45 +590,13 @@ export default function CartPage() {
       {/* ── Sticky bottom: Summary + CTA ────────────────────────────────── */}
       <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-border/10 shadow-[0_-4px_20px_rgba(0,0,0,0.06)] px-4 pt-4 pb-[calc(env(safe-area-inset-bottom)+16px)] z-30">
         <div className="max-w-lg mx-auto space-y-3">
-          {/* Receipt breakdown */}
+          {/* Totals only — full item breakdown already lives in the scroll above */}
           <div className="space-y-1">
-            {cart.items.map((item, index) => {
-              const modNames = (item.selectedModifiers ?? [])
-                .map((modId) => {
-                  const mod = item.menuItem.modifiers?.find((m) => m.id === modId);
-                  return mod?.name;
-                })
-                .filter(Boolean);
-
-              const unitPrice =
-                item.menuItem.price +
-                (item.selectedModifiers ?? []).reduce((sum, modId) => {
-                  const mod = item.menuItem.modifiers?.find((m) => m.id === modId);
-                  return sum + (mod?.priceAdjustment ?? 0);
-                }, 0);
-
-              return (
-                <div key={item.menuItem.id + '_' + index}>
-                  <div className="flex justify-between text-xs">
-                    <span className="text-muted-foreground truncate mr-2">
-                      {item.quantity}x {item.menuItem.name}
-                    </span>
-                    <span className="font-mono text-muted-foreground shrink-0">
-                      {formatCurrency(unitPrice * item.quantity)}
-                    </span>
-                  </div>
-                  {modNames.map((mod, mi) => (
-                    <div key={mi} className="flex justify-between text-[11px] pl-4">
-                      <span className="text-muted-foreground/70 truncate">+ {mod}</span>
-                    </div>
-                  ))}
-                </div>
-              );
-            })}
-            <div className="border-t border-border/20 my-1" />
             <div className="flex justify-between text-xs">
-              <span className="text-muted-foreground">Subtotal</span>
-              <span className="font-mono">{formatCurrency(cart.totalAmount)}</span>
+              <span className="text-muted-foreground">
+                Subtotal {'\u2022'} {cart.totalItems} {cart.totalItems === 1 ? 'art\u00EDculo' : 'art\u00EDculos'}
+              </span>
+              <span className="font-mono text-muted-foreground">{formatCurrency(cart.totalAmount)}</span>
             </div>
             <div className="flex justify-between text-sm font-bold">
               <span>Total</span>
@@ -516,7 +607,13 @@ export default function CartPage() {
           {/* Confirm button */}
           <button
             onClick={handleSubmit}
-            disabled={submitting || cart.items.length === 0 || profileLoading || companyLoading}
+            disabled={
+              submitting ||
+              cart.items.length === 0 ||
+              profileLoading ||
+              companyLoading ||
+              (closedGateEnabled && !isOpenNow && !cart.scheduledFor)
+            }
             className="w-full bg-primary text-white rounded-full py-4 text-base font-semibold disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 transition-all hover:bg-primary/90 active:scale-[0.98]"
           >
             {submitting ? (

@@ -19,3 +19,13 @@ env:
     value: "650074038837"
   - variable: NEXT_PUBLIC_GA_MEASUREMENT_ID
     value: G-5XQXVXJ88Y
+  - variable: NEXT_PUBLIC_SENTRY_DSN
+    value: https://3c909a1e17f7db0540f8b254800e5c05@o4511293768466432.ingest.us.sentry.io/4511293782360064
+  - variable: SENTRY_ORG
+    value: vidana-xv
+  - variable: SENTRY_PROJECT
+    value: vidana-web
+  - variable: SENTRY_AUTH_TOKEN
+    secret: SENTRY_AUTH_TOKEN
+    availability:
+      - BUILD

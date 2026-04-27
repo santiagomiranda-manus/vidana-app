@@ -5,9 +5,13 @@ import { usePathname } from 'next/navigation';
 import { UtensilsCrossed, ClipboardList, User, Clock, Circle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useCart } from '@/context/cart-context';
+import { isRestaurantOpen } from '@/lib/operating-hours';
+import type { OperatingHour } from '@/lib/types';
 
 interface OrderHeaderProps {
   companyName: string;
+  operatingHours?: OperatingHour[];
+  estimatedPrepTime?: string;
 }
 
 const navLinks = [
@@ -21,19 +25,37 @@ const orderTypeLabels: Record<string, string> = {
   take_away: 'Para llevar',
 };
 
-function StatusIndicators({ orderType }: { orderType?: string }) {
+function StatusIndicators({
+  orderType,
+  operatingHours,
+  estimatedPrepTime,
+}: {
+  orderType?: string;
+  operatingHours?: OperatingHour[];
+  estimatedPrepTime?: string;
+}) {
+  const hasHours = operatingHours && operatingHours.length > 0;
+  const isOpen = hasHours ? isRestaurantOpen(operatingHours) : null;
+
   return (
     <div className="flex items-center gap-2.5 text-[11px] text-muted-foreground">
-      {/* Open/Closed */}
-      <span className="flex items-center gap-1">
-        <Circle size={6} className="fill-emerald-500 text-emerald-500" />
-        Abierto
-      </span>
-      {/* Estimated time */}
-      <span className="flex items-center gap-1">
-        <Clock size={11} />
-        15-20 min
-      </span>
+      {/* Open/Closed — only if hours configured */}
+      {isOpen !== null && (
+        <span className="flex items-center gap-1">
+          <Circle
+            size={6}
+            className={isOpen ? 'fill-emerald-500 text-emerald-500' : 'fill-red-500 text-red-500'}
+          />
+          {isOpen ? 'Abierto' : 'Cerrado'}
+        </span>
+      )}
+      {/* Estimated time — only if configured */}
+      {estimatedPrepTime && (
+        <span className="flex items-center gap-1">
+          <Clock size={11} />
+          {estimatedPrepTime}
+        </span>
+      )}
       {/* Order type */}
       {orderType && orderTypeLabels[orderType] && (
         <span className="flex items-center gap-1">
@@ -44,7 +66,7 @@ function StatusIndicators({ orderType }: { orderType?: string }) {
   );
 }
 
-export function OrderHeader({ companyName }: OrderHeaderProps) {
+export function OrderHeader({ companyName, operatingHours, estimatedPrepTime }: OrderHeaderProps) {
   const pathname = usePathname();
   const { orderType } = useCart();
 
@@ -60,7 +82,11 @@ export function OrderHeader({ companyName }: OrderHeaderProps) {
         <span className="text-base font-semibold text-foreground truncate">
           {companyName}
         </span>
-        <StatusIndicators orderType={orderType} />
+        <StatusIndicators
+          orderType={orderType}
+          operatingHours={operatingHours}
+          estimatedPrepTime={estimatedPrepTime}
+        />
       </div>
 
       {/* Desktop header */}
@@ -69,7 +95,11 @@ export function OrderHeader({ companyName }: OrderHeaderProps) {
           <span className="text-base font-semibold text-foreground">
             {companyName}
           </span>
-          <StatusIndicators orderType={orderType} />
+          <StatusIndicators
+          orderType={orderType}
+          operatingHours={operatingHours}
+          estimatedPrepTime={estimatedPrepTime}
+        />
         </div>
 
         <nav className="flex items-center gap-1">

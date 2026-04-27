@@ -1,5 +1,6 @@
 
 import type {NextConfig} from 'next';
+import {withSentryConfig} from '@sentry/nextjs';
 
 const nextConfig: NextConfig = {
   // Force Node.js to resolve Firebase using its `node` export instead of
@@ -68,7 +69,7 @@ const nextConfig: NextConfig = {
       "script-src 'self' 'unsafe-inline' 'unsafe-eval' *.firebaseapp.com *.googleapis.com apis.google.com *.googletagmanager.com",
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob: images.unsplash.com picsum.photos placehold.co *.firebasestorage.app firebasestorage.googleapis.com *.googleusercontent.com *.google-analytics.com *.googletagmanager.com images.letseat.mx",
-      "connect-src 'self' *.firebaseio.com *.googleapis.com *.cloudfunctions.net *.run.app wss://*.firebaseio.com *.vidana.com.mx *.google-analytics.com *.analytics.google.com *.googletagmanager.com",
+      "connect-src 'self' *.firebaseio.com *.googleapis.com *.cloudfunctions.net *.run.app wss://*.firebaseio.com *.vidana.com.mx *.google-analytics.com *.analytics.google.com *.googletagmanager.com *.ingest.us.sentry.io *.sentry.io",
       "font-src 'self' fonts.gstatic.com",
       "frame-src *.firebaseapp.com accounts.google.com",
     ].join('; ');
@@ -95,4 +96,12 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+export default withSentryConfig(nextConfig, {
+  org: process.env.SENTRY_ORG || 'vidana-xv',
+  project: process.env.SENTRY_PROJECT || 'vidana-web',
+  authToken: process.env.SENTRY_AUTH_TOKEN,
+  silent: !process.env.CI,
+  widenClientFileUpload: true,
+  disableLogger: true,
+  automaticVercelMonitors: false,
+});

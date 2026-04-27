@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useSyncExternalStore } from 'react';
 import Image from 'next/image';
 import { UtensilsCrossed, Minus, Plus, ChevronDown, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -9,6 +9,8 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { useCart } from '@/context/cart-context';
 import { useToast } from '@/hooks/use-toast';
+import { haptic } from '@/lib/haptics';
+import { trackOrderEvent } from '@/lib/order-analytics';
 import { cn } from '@/lib/utils';
 import type { MenuItem, MenuItemModifier, ModifierGroupMeta } from '@/lib/types';
 
@@ -18,15 +20,22 @@ interface ItemDetailSheetProps {
   onClose: () => void;
 }
 
+// §1.11 SSR-safe matchMedia subscription. Server snapshot is always `false` so the
+// initial paint matches; client snapshot updates immediately after hydration without
+// a React hydration mismatch warning.
+function subscribeMobile(cb: () => void) {
+  const mql = window.matchMedia('(max-width: 767.98px)');
+  mql.addEventListener('change', cb);
+  return () => mql.removeEventListener('change', cb);
+}
+function getMobileSnapshot() {
+  return window.matchMedia('(max-width: 767.98px)').matches;
+}
+function getMobileServerSnapshot() {
+  return false;
+}
 function useIsMobile() {
-  const [isMobile, setIsMobile] = useState(false);
-  useEffect(() => {
-    const check = () => setIsMobile(window.innerWidth < 768);
-    check();
-    window.addEventListener('resize', check);
-    return () => window.removeEventListener('resize', check);
-  }, []);
-  return isMobile;
+  return useSyncExternalStore(subscribeMobile, getMobileSnapshot, getMobileServerSnapshot);
 }
 
 export function ItemDetailSheet({ menuItem, open, onClose }: ItemDetailSheetProps) {
@@ -111,11 +120,19 @@ export function ItemDetailSheet({ menuItem, open, onClose }: ItemDetailSheetProp
   const total = unitPrice * quantity;
 
   const handleAdd = () => {
+    haptic('success');
     cart.addItem({
       menuItem,
       quantity,
       selectedModifiers,
       specialInstructions,
+    });
+    trackOrderEvent('item_add_to_cart', {
+      item_id: menuItem.id,
+      item_name: menuItem.name,
+      quantity,
+      modifiers: selectedModifiers.length,
+      via: 'sheet',
     });
     toast({ title: 'Agregado al carrito', description: `${quantity}x ${menuItem.name}` });
     onClose();
@@ -293,14 +310,14 @@ export function ItemDetailSheet({ menuItem, open, onClose }: ItemDetailSheetProp
         <div className="flex items-center justify-center">
           <div className="flex items-center gap-5 rounded-full border border-border px-4 py-1.5">
             <button
-              onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+              onClick={() => { haptic('light'); setQuantity((q) => Math.max(1, q - 1)); }}
               className="h-8 w-8 flex items-center justify-center rounded-full hover:bg-muted/60 transition-colors"
             >
               <Minus size={16} className={cn(quantity <= 1 && 'text-muted-foreground/40')} />
             </button>
             <span className="text-lg font-semibold w-6 text-center tabular-nums">{quantity}</span>
             <button
-              onClick={() => setQuantity((q) => q + 1)}
+              onClick={() => { haptic('light'); setQuantity((q) => q + 1); }}
               className="h-8 w-8 flex items-center justify-center rounded-full hover:bg-muted/60 transition-colors"
             >
               <Plus size={16} />

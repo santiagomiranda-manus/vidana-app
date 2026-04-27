@@ -320,7 +320,7 @@ export default function LoginPage() {
             <div className="absolute inset-0 flex items-center">
               <div className="w-full border-t border-gray-200" />
             </div>
-            <span className="relative bg-white px-3 text-xs uppercase text-gray-400">O continúa con</span>
+            <span className="relative bg-white px-3 text-xs uppercase text-gray-500">O continúa con</span>
           </div>
 
           <Button onClick={handleGoogleSignIn} variant="outline" className="w-full h-12 text-base border-gray-200 hover:bg-gray-50" disabled={isLoading || isGoogleLoading}>
@@ -328,7 +328,7 @@ export default function LoginPage() {
           </Button>
 
           <div className="pt-4 space-y-2">
-            <div className="text-center text-xs text-gray-400 uppercase tracking-wide mb-2">¿No tienes cuenta?</div>
+            <div className="text-center text-xs text-gray-500 uppercase tracking-wide mb-2">¿No tienes cuenta?</div>
             <div className="grid grid-cols-2 gap-3">
               <Link href="/order/signup" className="flex items-center justify-center h-10 rounded-lg border border-gray-200 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors">
                 Ordenar comida

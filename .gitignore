@@ -53,3 +53,12 @@ functions/lib/
 # Superpowers brainstorm artifacts
 .superpowers/
 service-account.json
+
+# Capacitor iOS
+ios/App/build/
+ios/App/Pods/
+ios/DerivedData/
+ios/App/Podfile.lock
+ios/App/App.xcworkspace/xcuserdata/
+ios/App/App.xcodeproj/xcuserdata/
+ios/App/App.xcodeproj/project.xcworkspace/xcuserdata/

@@ -110,6 +110,8 @@ Key functions:
 - `sendInvoiceEmail` — HTTPS callable, generates PDF + sends via Resend
 - `onSurveyResponseCreate` — Firestore trigger, deletes duplicate fingerprints within 24h (rate limiting)
 - `sendContactForm` — HTTPS callable, IP-based (5/hr) + email-based (3/hr) rate limiting
+- `sendPurchaseOrderEmail` — HTTPS callable, sends PO PDF to supplier via Resend from `compras@vidana.com.mx`, flips PO to `sent`. Uses `defineSecret('RESEND_API_KEY')` + `defineSecret('PO_CONFIRM_SECRET')`.
+- `confirmPurchaseOrder` — HTTPS onRequest (public, CORS-enabled), validates signed JWT from confirm-link, flips PO to `confirmed`. Endpoint: `https://us-central1-studio-2129569698-d805d.cloudfunctions.net/confirmPurchaseOrder`
 
 ## Purchase Order Approval
 
@@ -149,3 +151,49 @@ The email trigger function (`onPurchaseRequestWrite`) reads approvers from the c
 - `/privacidad` — Aviso de Privacidad (LFPDPPP)
 - `/terminos` — Términos y Condiciones
 - Both added to middleware public paths and sitemap
+
+## Proveedores (Procurement)
+
+**Route:** `/proveedores` (admin-gated via `isAdminRole()`), 6 tabs: Nueva orden · Comparar · Órdenes · Cotizaciones · Proveedores · Catálogo.
+
+**Public route:** `/po-confirm/{token}` — supplier confirm-link landing. Added to `middleware.ts` PUBLIC_PATH_PREFIXES.
+
+### Global Firestore collections
+
+- `suppliers/{id}` — supplier directory (name, contact, email, phone, paymentTerms)
+- `catalogItems/{id}` — canonical product catalog (name, category, canonicalUnit, active)
+- `supplierPrices/{id}` — **append-only** price log (`allow update, delete: if false`). Key fields: supplierId, catalogItemId, pricePerUnit, unit, quoteId, enteredAt, enteredBy
+
+### Required composite indexes
+
+If you add a new `where + orderBy` query on these collections, declare the composite in `firestore.indexes.json` and deploy. Missing composites silently return empty (no console error).
+
+```
+catalogItems        (active ASC, name ASC)
+supplierPrices      (supplierId ASC, catalogItemId ASC, enteredAt DESC)
+supplierPrices      (catalogItemId ASC, enteredAt DESC)
+supplierPrices      (catalogItemId ASC, enteredAt ASC)
+```
+
+### Secrets (Secret Manager)
+
+- `PO_CONFIRM_SECRET` — 32-byte hex, used to sign JWT confirm-links (HS256, 30-day TTL). Set via `firebase functions:secrets:set PO_CONFIRM_SECRET`.
+
+### Performance — CatalogGrid
+
+CatalogGrid must pass only **visible-page IDs** to `useBestPrices`, NOT the full catalog. Passing all 4.6k IDs fires ~150 parallel Firestore `in` queries and dominates first-paint. The `paged` slice keeps it bounded (~2 queries on first render).
+
+### Catalog categories (8)
+
+Pescado · Pollo · Carne · Fruta · Verdura · Abarrotes · Limpieza · Jarcería
+
+### Ingestion scripts (`scripts/ingest/`)
+
+All require `./service-account.json` at repo root (gitignored). Firebase CLI ADC doesn't work for admin writes (`invalid_rapt`). Download fresh key from Firebase Console → Project Settings → Service Accounts, use, then delete.
+
+- `ingest-suppliers.ts` — parses `~/Documents/Vidana/Precios Proveedores/` xlsx files → creates suppliers, catalogItems, supplierPrices
+- `categorize-items.ts` — keyword classifier for 8 categories
+- `subdivide-abarrotes.ts` — splits Abarrotes → Abarrotes/Limpieza/Jarcería
+- `homologate-catalog.ts` — safe dedupe by canonical name (accent-strip + lowercase + whitespace-normalize); rewires supplierPrices; has `--sample=N` fuzzy-suggestions report
+
+All: dry-run by default, `--write` commits to production.

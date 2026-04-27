@@ -39,7 +39,7 @@ export function MenuHero({
 
   const bgStyle: React.CSSProperties = heroImageUrl
     ? { backgroundImage: `url(${heroImageUrl})`, backgroundSize: 'cover', backgroundPosition: 'center' }
-    : { background: 'linear-gradient(135deg, #c8a882 0%, #a07850 50%, #8a6040 100%)' };
+    : { background: 'linear-gradient(135deg, hsl(224 76% 36%) 0%, hsl(224 76% 48%) 50%, hsl(224 76% 60%) 100%)' };
 
   return (
     <div

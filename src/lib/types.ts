@@ -45,6 +45,12 @@ export type Company = {
   termsUrl?: string;
   privacyUrl?: string;
   heroImageUrl?: string;   // URL to hero/banner photo for the order portal (1280×480px recommended)
+  portalDisplayName?: string;
+  address?: string;
+  orderPortalFlags?: {
+    closedGateEnabled?: boolean;     // default true — block order submit when restaurant is closed
+    portalDisabledScreen?: boolean;  // default true — render disabled screen when orderPortalEnabled === false
+  };
 };
 
 export interface RfidDevice {

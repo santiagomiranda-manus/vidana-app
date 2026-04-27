@@ -12,6 +12,7 @@ import { CartProvider } from '@/context/cart-context';
 import { useUserProfile } from '@/context/user-profile-context';
 import { OrderHeader } from './order-header';
 import { BottomTabBar } from './bottom-tab-bar';
+import { FlyToCartLayer } from './fly-to-cart';
 
 function OrderLayoutInner({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -63,12 +64,16 @@ function OrderLayoutInner({ children }: { children: React.ReactNode }) {
     return null;
   }
 
-  const companyName = (company as any)?.portalDisplayName ?? company?.name ?? '';
+  const companyName = company?.portalDisplayName ?? company?.name ?? '';
 
   return (
     <CartProvider>
       <div className="flex flex-col min-h-screen bg-background">
-        <OrderHeader companyName={companyName} />
+        <OrderHeader
+          companyName={companyName}
+          operatingHours={company?.operatingHours}
+          estimatedPrepTime={company?.estimatedPrepTime}
+        />
 
         {/* White content card */}
         <main className="flex flex-col flex-1 pb-20 md:pb-6 max-w-5xl mx-auto w-full px-3 md:px-4">
@@ -90,6 +95,9 @@ function OrderLayoutInner({ children }: { children: React.ReactNode }) {
 
         {/* Mobile bottom tab bar */}
         <BottomTabBar />
+
+        {/* §9.2 Fly-to-cart animation layer */}
+        <FlyToCartLayer />
       </div>
     </CartProvider>
   );

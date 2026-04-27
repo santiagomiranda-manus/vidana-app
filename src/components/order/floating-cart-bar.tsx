@@ -38,6 +38,7 @@ export function FloatingCartBar() {
             animate={controls}
             whileTap={{ scale: 0.95 }}
             onClick={() => router.push('/order/cart')}
+            data-fly-to-cart-target=""
             className="pointer-events-auto flex items-center gap-3 bg-primary text-white rounded-full shadow-xl px-6 py-3.5 max-w-sm w-full hover:bg-primary/90 transition-colors"
           >
             <div className="relative">

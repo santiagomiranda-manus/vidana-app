@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, useRef } from 'react';
+import { useState, useMemo, useRef, useEffect } from 'react';
 import Image from 'next/image';
 import { doc, collection, query, where, orderBy, limit } from 'firebase/firestore';
 import { useUser, useFirebase, useMemoFirebase, useDoc, useCollection } from '@/firebase';
@@ -16,6 +16,7 @@ import { HoursModal } from '@/components/order/hours-modal';
 import { useCart } from '@/context/cart-context';
 import { Search, X, UtensilsCrossed, ShoppingBag } from 'lucide-react';
 import { getNextOpenTime } from '@/lib/operating-hours';
+import { trackOrderEvent } from '@/lib/order-analytics';
 
 // ─── Helpers ────────────────────────────────────────────────────────────────────
 
@@ -216,6 +217,18 @@ export default function OrderPage() {
   const [hoursModalOpen, setHoursModalOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
+  // §7.1 portal_open — fire once per portal mount
+  useEffect(() => {
+    trackOrderEvent('portal_open');
+  }, []);
+
+  // §7.1 category_select
+  useEffect(() => {
+    if (activeCategory && activeCategory !== 'Todos') {
+      trackOrderEvent('category_select', { category: activeCategory });
+    }
+  }, [activeCategory]);
+
   const isSearching = searchQuery.trim().length > 0;
 
   // Filter items by search or category
@@ -246,14 +259,41 @@ export default function OrderPage() {
     return groups;
   }, [visibleItems, isSearching, activeCategory]);
 
+  const nextOpen = getNextOpenTime(company?.operatingHours);
+
+  // §1.7 Portal-disabled gate (compute before early returns so the effect can key on it)
+  const portalFlags = company?.orderPortalFlags ?? {};
+  const portalDisabledScreen = portalFlags.portalDisabledScreen ?? true;
+  const isPortalDisabled =
+    !!company && company.orderPortalEnabled === false && portalDisabledScreen;
+
+  // Fire portal_disabled_seen exactly once when the disabled screen appears.
+  useEffect(() => {
+    if (isPortalDisabled) trackOrderEvent('portal_disabled_seen');
+  }, [isPortalDisabled]);
+
   const isLoading = profileLoading || schedulesLoading || itemsLoading;
-  const nextOpen = getNextOpenTime((company as any)?.operatingHours);
 
   if (isLoading) {
     return <SkeletonCardGrid />;
   }
 
+  if (isPortalDisabled) {
+    return (
+      <div className="flex flex-col items-center justify-center py-24 text-center px-6">
+        <div className="h-16 w-16 rounded-full bg-muted/50 flex items-center justify-center mb-4">
+          <UtensilsCrossed className="h-8 w-8 text-muted-foreground" />
+        </div>
+        <p className="text-lg font-semibold">El portal no est{'\u00E1'} disponible</p>
+        <p className="text-sm text-muted-foreground mt-1.5 max-w-xs">
+          Vuelve m{'\u00E1'}s tarde. Si crees que es un error, contacta a tu administrador.
+        </p>
+      </div>
+    );
+  }
+
   const handleTapItem = (item: MenuItem) => {
+    trackOrderEvent('item_view', { item_id: item.id, item_name: item.name, category: item.category });
     setSelectedItem(item);
     setSheetOpen(true);
   };
@@ -261,20 +301,20 @@ export default function OrderPage() {
   return (
     <div className="space-y-3 pb-4">
       <MenuHero
-        companyName={(company as any)?.portalDisplayName ?? company?.name ?? ''}
-        heroImageUrl={(company as any)?.heroImageUrl}
-        operatingHours={(company as any)?.operatingHours}
-        estimatedPrepTime={(company as any)?.estimatedPrepTime}
+        companyName={company?.portalDisplayName ?? company?.name ?? ''}
+        heroImageUrl={company?.heroImageUrl}
+        operatingHours={company?.operatingHours}
+        estimatedPrepTime={company?.estimatedPrepTime}
         onOpenHoursModal={() => setHoursModalOpen(true)}
-        termsUrl={(company as any)?.termsUrl}
-        privacyUrl={(company as any)?.privacyUrl}
-        takeAwayEnabled={(company as any)?.takeAwayEnabled}
+        termsUrl={company?.termsUrl}
+        privacyUrl={company?.privacyUrl}
+        takeAwayEnabled={company?.takeAwayEnabled}
         orderType={orderType}
         onOrderTypeChange={setOrderType}
       />
 
       {/* Order type toggle — only shown on mobile when take away is enabled */}
-      {(company as any)?.takeAwayEnabled && (
+      {company?.takeAwayEnabled && (
         <div className="md:hidden px-4 pt-1">
           <div className="inline-flex rounded-full border border-border/40 bg-muted/30 p-1 gap-1">
             <button
@@ -369,6 +409,7 @@ export default function OrderPage() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Buscar en el menú..."
+                aria-label="Buscar en el menú"
                 className="w-full rounded-xl bg-muted/50 px-4 py-2.5 pl-10 text-sm outline-none focus:ring-2 focus:ring-primary/20 focus:bg-white transition-all"
               />
               {isSearching && (
@@ -378,6 +419,7 @@ export default function OrderPage() {
                     setSearchQuery('');
                     searchInputRef.current?.focus();
                   }}
+                  aria-label="Limpiar búsqueda"
                   className="absolute right-3 top-1/2 -translate-y-1/2 h-5 w-5 flex items-center justify-center rounded-full bg-muted hover:bg-muted/80 transition-colors"
                 >
                   <X className="h-3 w-3 text-muted-foreground" />
@@ -456,8 +498,8 @@ export default function OrderPage() {
       <HoursModal
         open={hoursModalOpen}
         onOpenChange={setHoursModalOpen}
-        operatingHours={(company as any)?.operatingHours}
-        address={(company as any)?.address}
+        operatingHours={company?.operatingHours}
+        address={company?.address}
       />
     </div>
   );

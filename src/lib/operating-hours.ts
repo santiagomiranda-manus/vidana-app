@@ -31,6 +31,20 @@ export function isRestaurantOpen(operatingHours?: OperatingHour[]): boolean {
 }
 
 /**
+ * Check whether a given Date falls within the operating hours for that weekday (in app TZ).
+ * Used to validate scheduled-for slots against the configured hours.
+ */
+export function isOpenAt(operatingHours: OperatingHour[] | undefined, when: Date): boolean {
+  if (!operatingHours || operatingHours.length === 0) return false;
+  const isoDay = parseInt(formatInTimeZone(when, APP_TIMEZONE, 'e'), 10);
+  const jsDay = isoDay === 7 ? 0 : isoDay;
+  const entry = operatingHours.find((h) => h.day === jsDay);
+  if (!entry) return false;
+  const hhmm = formatInTimeZone(when, APP_TIMEZONE, 'HH:mm');
+  return hhmm >= entry.open && hhmm <= entry.close;
+}
+
+/**
  * Get the next opening time as a human-readable string.
  * Returns null if no operating hours are configured.
  */

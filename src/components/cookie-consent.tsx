@@ -48,7 +48,9 @@ export function CookieConsent() {
             </p>
           </div>
           <button
+            type="button"
             onClick={handleDecline}
+            aria-label="Cerrar aviso de cookies"
             className="text-muted-foreground hover:text-foreground shrink-0"
           >
             <X className="h-4 w-4" />

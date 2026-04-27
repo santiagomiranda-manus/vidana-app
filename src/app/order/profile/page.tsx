@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { doc, collection, query, where } from 'firebase/firestore';
+import { doc, collection, query, where, orderBy, limit } from 'firebase/firestore';
 import { signOut } from 'firebase/auth';
 
 import { useUser, useFirebase, useMemoFirebase, useDoc, useCollection } from '@/firebase';
@@ -74,14 +74,17 @@ export default function ProfilePage() {
   );
   const { data: company, isLoading: companyLoading } = useDoc<Company>(companyDocRef);
 
-  // 3. Fetch all portal consumptions for this user
+  // 3. Fetch the user's most recent portal consumptions for stats.
+  // §3.2 bound the query — long-term aggregates should move to userStats/{uid} eventually.
   const consumptionsQuery = useMemoFirebase(
     () =>
       firestore && companyId && user
         ? query(
             collection(firestore, `companies/${companyId}/consumptions`),
             where('employeeId', '==', user.uid),
-            where('source', '==', 'portal')
+            where('source', '==', 'portal'),
+            orderBy('timestamp', 'desc'),
+            limit(100)
           )
         : null,
     [firestore, companyId, user]

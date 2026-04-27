@@ -1,8 +1,8 @@
 'use client';
 
-import { Suspense, useCallback, useMemo } from 'react';
+import { Suspense, useCallback, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { doc, collection, query, where, getDoc } from 'firebase/firestore';
+import { doc, collection, query, where, orderBy, limit, getDoc } from 'firebase/firestore';
 import { motion } from 'framer-motion';
 import { ClipboardList, Package, ArrowRight, RotateCcw } from 'lucide-react';
 import { formatDistanceToNow, format, isToday, isYesterday, parseISO } from 'date-fns';
@@ -15,7 +15,9 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { OrderSuccess } from '@/components/order/order-success';
+import { OrderFeedbackPrompt } from '@/components/order/order-feedback-prompt';
 import { useCart, type CartItem } from '@/context/cart-context';
+import { trackOrderEvent } from '@/lib/order-analytics';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -160,6 +162,7 @@ function OrdersContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const successOrderNumber = searchParams.get('success');
+  const successDocId = searchParams.get('docId');
 
   const { user } = useUser();
   const { firestore } = useFirebase();
@@ -171,32 +174,31 @@ function OrdersContent() {
   const companyId = userProfile?.companyId;
   const uid = user?.uid;
 
-  // 2. Fetch consumptions for this user from portal
-  // Single equality filter avoids composite index requirement; filter + sort client-side
+  // 2. Fetch most-recent portal orders for this user. §3.3 — bound to 50 latest;
+  // server-side ordering uses the (employeeId, timestamp) composite index.
   const consumptionsQuery = useMemoFirebase(
     () =>
       firestore && companyId && uid
         ? query(
             collection(firestore, `companies/${companyId}/consumptions`),
             where('employeeId', '==', uid),
+            orderBy('timestamp', 'desc'),
+            limit(50),
           )
         : null,
     [firestore, companyId, uid],
   );
   const { data: rawConsumptions, isLoading: consumptionsLoading } = useCollection<Consumption>(consumptionsQuery);
 
-  // Filter to portal orders and sort by timestamp desc client-side
+  // Filter to portal orders client-side (cheaper than a 2nd composite index).
   const consumptions = useMemo(
-    () =>
-      (rawConsumptions ?? [])
-        .filter((c) => c.source === 'portal')
-        .sort((a, b) => b.timestamp.localeCompare(a.timestamp)),
+    () => (rawConsumptions ?? []).filter((c) => c.source === 'portal'),
     [rawConsumptions],
   );
 
-  // Split active / past
+  // Split active / past — treat missing/unknown status as active (back-compat with legacy records).
   const activeOrders = useMemo(
-    () => (consumptions ?? []).filter((c) => c.status === 'pending'),
+    () => (consumptions ?? []).filter((c) => !c.voided && c.status !== 'completed'),
     [consumptions],
   );
 
@@ -207,15 +209,27 @@ function OrdersContent() {
 
   const pastGrouped = useMemo(() => groupByDate(pastOrders), [pastOrders]);
 
-  // Dismiss success overlay
+  // After OrderSuccess dismisses, surface the feedback prompt for the just-placed order.
+  const [pendingFeedbackDocId, setPendingFeedbackDocId] = useState<string | null>(null);
+
+  // Local flag: once user (or auto-timer) dismisses the success overlay, hide it
+  // even if the URL still carries ?success=…&docId=… (the "Seguir ordenando" CTA
+  // navigates away to /order; "Ver mis órdenes" stays on /order/orders
+  // so OrderSuccess's CTA `router.push(...)` is the only navigation in flight).
+  const [successDismissed, setSuccessDismissed] = useState(false);
   const dismissSuccess = useCallback(() => {
-    router.replace('/order/orders', { scroll: false });
-  }, [router]);
+    if (successDocId) setPendingFeedbackDocId(successDocId);
+    setSuccessDismissed(true);
+  }, [successDocId]);
+
+  // Track feedback dismiss state — only show after success overlay clears.
+  const [feedbackDismissed, setFeedbackDismissed] = useState(false);
 
   // Repeat order handler
   const handleRepeat = useCallback(
     async (order: Consumption & { id: string }) => {
       if (!order.items || !firestore || !companyId) return;
+      trackOrderEvent('order_repeat', { order_id: order.id, items: order.items.length });
 
       // Fetch live menu items so we get imageUrl, modifiers, and category
       const uniqueItemIds = [...new Set(order.items.map((i) => i.itemId))];
@@ -230,15 +244,28 @@ function OrdersContent() {
           .map((d) => [d.id, { id: d.id, ...d.data() } as MenuItem]),
       );
 
-      for (const item of order.items) {
+      for (let idx = 0; idx < order.items.length; idx++) {
+        const item = order.items[idx];
         const liveMenuItem = menuItemMap.get(item.itemId);
         if (!liveMenuItem) continue; // item no longer exists — skip it
+
+        // Cart writes modifiers/instructions keyed as `${itemId}_${idx}`; older orders
+        // may use bare `itemId`. Try idx-keyed first, then fall back to bare.
+        const idxKey = `${item.itemId}_${idx}`;
+        const mods =
+          order.selectedModifiers?.[idxKey] ??
+          order.selectedModifiers?.[item.itemId] ??
+          [];
+        const instr =
+          order.specialInstructions?.[idxKey] ??
+          order.specialInstructions?.[item.itemId] ??
+          '';
 
         const cartItem: CartItem = {
           menuItem: liveMenuItem,
           quantity: item.quantity,
-          selectedModifiers: order.selectedModifiers?.[item.itemId] ?? [],
-          specialInstructions: order.specialInstructions?.[item.itemId] ?? '',
+          selectedModifiers: mods,
+          specialInstructions: instr,
         };
         addItem(cartItem);
       }
@@ -258,8 +285,19 @@ function OrdersContent() {
   return (
     <div className="flex flex-col flex-1 px-4 md:px-6 pt-5 pb-8">
       {/* Success overlay */}
-      {successOrderNumber && (
+      {successOrderNumber && !successDismissed && (
         <OrderSuccess orderNumber={successOrderNumber} onDismiss={dismissSuccess} />
+      )}
+
+      {/* §7.2 Feedback prompt for the order just placed */}
+      {pendingFeedbackDocId && !feedbackDismissed && (
+        <OrderFeedbackPrompt
+          orderId={pendingFeedbackDocId}
+          onDismiss={() => {
+            setFeedbackDismissed(true);
+            setPendingFeedbackDocId(null);
+          }}
+        />
       )}
 
       <h1 className="text-xl font-bold text-foreground mb-5">Mis Órdenes</h1>

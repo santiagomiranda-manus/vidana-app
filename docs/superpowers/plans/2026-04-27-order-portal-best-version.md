@@ -459,9 +459,25 @@ Design-pass: §9.1 (copy/voice spec), §9.2 (fly-to-cart + total-tick), §9.3 (d
 
 ## Section 11 — Eng-pass deliverables checklist
 
-- [ ] `firestore.rules` diff: §7.2 rate-limit rule, §1.6 defense-in-depth `isOrderWithinHours`, §8.1 `orderPortalFlags` write rules (admin-only)
-- [ ] `firestore.indexes.json` diff: orderFeedback `(uid, timestamp)`, consumptions `(userId, createdAt)`
-- [ ] `src/lib/types.ts`: `Company.orderPortalFlags`, drop `(company as any)` casts
-- [ ] `src/lib/operating-hours.ts`: pin all checks to `APP_TIMEZONE` via `formatInTimeZone`
-- [ ] `src/lib/firestore-utils.ts` (or equivalent): awaiting variant of feedback write; toast on error
-- [ ] Phase 0 deploy commands (rules + indexes) executed and verified before merging Phase A code
+- [x] `firestore.rules` diff: §7.2 rate-limit rule, §1.6 defense-in-depth `isOrderWithinHours`, §8.1 `orderPortalFlags` write rules (admin-only) — landed Phase 0
+- [x] `firestore.indexes.json` diff: orderFeedback `(uid, timestamp)`, consumptions `(userId, createdAt)` — landed Phase 0
+- [x] `src/lib/types.ts`: `Company.orderPortalFlags`, drop `(company as any)` casts — landed Phase A
+- [x] `src/lib/operating-hours.ts`: pin all checks to `APP_TIMEZONE` via `formatInTimeZone` — verified; added `isOpenAt(operatingHours, when)` for slot validation in Phase B
+- [x] feedback write awaits + toast on error — implemented inline in `OrderFeedbackPrompt` (uses `setDoc` to `companies/{cid}/orderFeedback/{uid}_{orderId}` matching the rate-limit rule)
+- [x] Phase 0 deploy commands (rules + indexes) executed and verified before Phase A code
+
+### Phase B (this pass)
+
+- [x] §1.11 `useIsMobile` migrated to `useSyncExternalStore` + `matchMedia`; SSR snapshot pinned to `false`
+- [x] §9.2 fly-to-cart layer (`src/components/order/fly-to-cart.tsx`) mounted in `OrderLayout`; quick-add captures origin rect; `[data-fly-to-cart-target]` on floating cart bar; reduced-motion = no-op
+- [x] §9.3 default schedule mode collapses to "Programar para más tarde" link when open; force schedule + slot picker only when closed
+- [x] §9.4B `MenuCard` `onError` fallback to `UtensilsCrossed` icon on brand-tinted bg
+- [x] Codex bug-review pass: closed-gate bypass closed (any-mode submit blocked when `!isOpenNow && !scheduledFor`); time slots filtered to operating hours via `isOpenAt`; orders status filter treats missing/non-completed as active; `portal_disabled_seen` moved out of render-side-effect
+
+### Still deferred
+
+- [ ] §7.3 Sentry (web + Capacitor) + source-map upload — half-day, needs CI step
+- [ ] §7.4 Push notifications (Cloud Function trigger on `consumptions` status flip + FCM tokens)
+- [ ] §10.2 TestFlight smoke (haptics, fly-to-cart on iOS, keyboard-avoidance §9.4C)
+- [ ] §9.4C keyboard-avoidance audit (requires device)
+- [ ] §10.1 logged-in browser smoke for repeat-order, feedback rate-limit, GA4 DebugView
