@@ -239,6 +239,28 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // — Order portal feedback ————————————————————————————————————————————————
+    // Post-order thumbs up/down + reason picker. Doc ID = `${uid}_${orderId}` so a
+    // user can only submit one feedback per order (natural rate-limit). Update/delete
+    // denied to preserve audit integrity.
+    //
+    // Defense-in-depth note: closed-restaurant gate enforcement at the rules layer
+    // (parsing company.operatingHours) is deferred to Phase B. v1 relies on the
+    // client gate + per-company `orderPortalFlags.closedGateEnabled` feature flag.
+
+    match /companies/{companyId}/orderFeedback/{feedbackId} {
+      allow get, list: if request.auth != null && (isMemberOrAdmin(companyId) && isAdminLevel());
+      allow create: if request.auth != null
+                     && isMemberOrAdmin(companyId)
+                     && request.resource.data.uid == request.auth.uid
+                     && request.resource.data.companyId == companyId
+                     && request.resource.data.keys().hasAll(['uid', 'companyId', 'orderId', 'rating', 'timestamp'])
+                     && request.resource.data.rating in ['up', 'down']
+                     && request.resource.data.timestamp is string
+                     && request.resource.size() < 2 * 1024;
+      allow update, delete: if false;
+    }
+
     // — Surveys ——————————————————————————————————————————————————————————————
 
     match /surveys/{surveyId} {
