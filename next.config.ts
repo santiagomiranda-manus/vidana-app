@@ -68,6 +68,7 @@ const nextConfig: NextConfig = {
       "default-src 'self'",
       "script-src 'self' 'unsafe-inline' 'unsafe-eval' *.firebaseapp.com *.googleapis.com apis.google.com *.googletagmanager.com",
       "style-src 'self' 'unsafe-inline'",
+      "worker-src 'self' blob:",
       "img-src 'self' data: blob: images.unsplash.com picsum.photos placehold.co *.firebasestorage.app firebasestorage.googleapis.com *.googleusercontent.com *.google-analytics.com *.googletagmanager.com images.letseat.mx",
       "connect-src 'self' *.firebaseio.com *.googleapis.com *.cloudfunctions.net *.run.app wss://*.firebaseio.com *.vidana.com.mx *.google-analytics.com *.analytics.google.com *.googletagmanager.com *.ingest.us.sentry.io *.sentry.io",
       "font-src 'self' fonts.gstatic.com",

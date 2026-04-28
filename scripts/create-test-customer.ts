@@ -7,9 +7,18 @@ const db = getFirestore();
 const auth = getAuth();
 
 const COMPANY_ID = 'Yzf6ucrafGkOPqbqCJpl'; // Noticieros Televisa / Comedor N+
-const EMAIL = 'claude-test+nmas@vidana.com.mx';
-const PASSWORD = 'TestN+2026!';
 const NAME = 'Claude Test (N+)';
+
+const EMAIL = process.env.TEST_CUSTOMER_EMAIL;
+const PASSWORD = process.env.TEST_CUSTOMER_PASSWORD;
+
+if (!EMAIL || !PASSWORD) {
+  console.error(
+    'Usage: TEST_CUSTOMER_EMAIL=<email> TEST_CUSTOMER_PASSWORD=<password> npx tsx scripts/create-test-customer.ts'
+  );
+  console.error('Both TEST_CUSTOMER_EMAIL and TEST_CUSTOMER_PASSWORD env vars are required.');
+  process.exit(1);
+}
 
 (async () => {
   let uid: string;
@@ -33,5 +42,5 @@ const NAME = 'Claude Test (N+)';
     createdAt: FieldValue.serverTimestamp(),
   }, { merge: true });
   console.log('userProfile written, claims set.');
-  console.log(JSON.stringify({ uid, email: EMAIL, password: PASSWORD, companyId: COMPANY_ID }, null, 2));
+  console.log(`credentials applied for ${EMAIL} (uid=${uid}, companyId=${COMPANY_ID})`);
 })();

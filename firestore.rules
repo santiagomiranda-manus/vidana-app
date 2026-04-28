@@ -248,12 +248,22 @@ service cloud.firestore {
     // (parsing company.operatingHours) is deferred to Phase B. v1 relies on the
     // client gate + per-company `orderPortalFlags.closedGateEnabled` feature flag.
 
+    // Hardening (2026-04-27): pin doc ID to `${uid}_${orderId}`, verify the
+    // referenced consumption belongs to the caller (employeeId == auth.uid),
+    // and lock the writable field set to prevent payload injection.
+    // Assumption: orders live in `companies/{companyId}/consumptions/{orderId}`
+    // and the customer field is `employeeId` (verified via order/orders/page.tsx
+    // query: where('employeeId','==',uid)).
     match /companies/{companyId}/orderFeedback/{feedbackId} {
       allow get, list: if request.auth != null && (isMemberOrAdmin(companyId) && isAdminLevel());
       allow create: if request.auth != null
                      && isMemberOrAdmin(companyId)
                      && request.resource.data.uid == request.auth.uid
                      && request.resource.data.companyId == companyId
+                     && feedbackId == request.auth.uid + '_' + request.resource.data.orderId
+                     && exists(/databases/$(database)/documents/companies/$(companyId)/consumptions/$(request.resource.data.orderId))
+                     && get(/databases/$(database)/documents/companies/$(companyId)/consumptions/$(request.resource.data.orderId)).data.employeeId == request.auth.uid
+                     && request.resource.data.keys().hasOnly(['uid', 'companyId', 'orderId', 'rating', 'reason', 'timestamp'])
                      && request.resource.data.keys().hasAll(['uid', 'companyId', 'orderId', 'rating', 'timestamp'])
                      && request.resource.data.rating in ['up', 'down']
                      && request.resource.data.timestamp is string

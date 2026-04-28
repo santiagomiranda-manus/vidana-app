@@ -20,7 +20,7 @@ import { useCart } from '@/context/cart-context';
 import { useUserProfile } from '@/context/user-profile-context';
 import { useToast } from '@/hooks/use-toast';
 import type { Company } from '@/lib/types';
-import { isRestaurantOpen, getNextOpenTime, isOpenAt } from '@/lib/operating-hours';
+import { isRestaurantOpen, getNextOpenTime, isOpenAt, getNextOpeningTime } from '@/lib/operating-hours';
 import { haptic } from '@/lib/haptics';
 import { trackOrderEvent } from '@/lib/order-analytics';
 
@@ -37,17 +37,23 @@ function formatCurrency(amount: number): string {
   return `$${amount.toFixed(2)}`;
 }
 
-/** Generate 15-min time slots for the next 3 hours. */
-function generateTimeSlots(): { label: string; value: string }[] {
+/**
+ * Generate 15-min time slots for ~3 hours starting from `anchor`.
+ * If `anchor` is in the past or omitted, defaults to now (rounded up to next 15-min).
+ * When the restaurant is closed, callers should pass the next opening time so the
+ * picker isn't empty (Codex review #cart-closed-deadend).
+ */
+function generateTimeSlots(anchor?: Date | null): { label: string; value: string }[] {
   const slots: { label: string; value: string }[] = [];
   const now = new Date();
+  const base = anchor && anchor > now ? new Date(anchor) : new Date(now);
   // Round up to next 15-min mark
-  const mins = now.getMinutes();
-  const nextSlot = new Date(now);
+  const mins = base.getMinutes();
+  const nextSlot = new Date(base);
   nextSlot.setMinutes(Math.ceil(mins / 15) * 15, 0, 0);
-  if (nextSlot <= now) nextSlot.setMinutes(nextSlot.getMinutes() + 15);
+  if (nextSlot <= base) nextSlot.setMinutes(nextSlot.getMinutes() + 15);
 
-  const limit = new Date(now.getTime() + 3 * 60 * 60 * 1000);
+  const limit = new Date(nextSlot.getTime() + 3 * 60 * 60 * 1000);
   while (nextSlot <= limit) {
     const hh = String(nextSlot.getHours()).padStart(2, '0');
     const mm = String(nextSlot.getMinutes()).padStart(2, '0');
@@ -99,12 +105,16 @@ export default function CartPage() {
   const takeAwayEnabled = company?.takeAwayEnabled ?? false;
   const operatingHoursForSlots = company?.operatingHours;
   const timeSlots = useMemo(() => {
-    const all = generateTimeSlots();
     // §1.6 fix: when hours are configured, only offer slots that fall inside them.
     if (operatingHoursForSlots && operatingHoursForSlots.length > 0) {
+      // If currently closed, anchor slot generation to the next opening time so the
+      // picker isn't empty (otherwise after-hours users hit a dead-end).
+      const openNow = isRestaurantOpen(operatingHoursForSlots);
+      const anchor = openNow ? null : getNextOpeningTime(operatingHoursForSlots);
+      const all = generateTimeSlots(anchor);
       return all.filter((s) => isOpenAt(operatingHoursForSlots, new Date(s.value)));
     }
-    return all;
+    return generateTimeSlots();
   }, [operatingHoursForSlots]);
 
   // Ensure the cart payment method is valid for this company

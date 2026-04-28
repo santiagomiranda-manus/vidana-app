@@ -45,6 +45,38 @@ export function isOpenAt(operatingHours: OperatingHour[] | undefined, when: Date
 }
 
 /**
+ * Get the next opening time as a Date.
+ * Walks forward up to 7 days in 15-minute increments and returns the first
+ * moment that falls inside `operatingHours`. Returns null if no operating
+ * hours are configured or no opening exists in the next 7 days.
+ *
+ * If `now` is already inside operating hours, returns `now` (rounded up to
+ * the next 15-minute mark for slot alignment).
+ */
+export function getNextOpeningTime(
+  operatingHours: OperatingHour[] | undefined,
+  now: Date = new Date()
+): Date | null {
+  if (!operatingHours || operatingHours.length === 0) return null;
+
+  // Round up to the next 15-min mark so we anchor to a valid slot boundary.
+  const start = new Date(now);
+  start.setSeconds(0, 0);
+  const mins = start.getMinutes();
+  start.setMinutes(Math.ceil(mins / 15) * 15);
+  if (start <= now) start.setMinutes(start.getMinutes() + 15);
+
+  const STEP_MIN = 15;
+  const MAX_STEPS = 7 * 24 * (60 / STEP_MIN); // 7 days
+  const probe = new Date(start);
+  for (let i = 0; i < MAX_STEPS; i++) {
+    if (isOpenAt(operatingHours, probe)) return new Date(probe);
+    probe.setMinutes(probe.getMinutes() + STEP_MIN);
+  }
+  return null;
+}
+
+/**
  * Get the next opening time as a human-readable string.
  * Returns null if no operating hours are configured.
  */
