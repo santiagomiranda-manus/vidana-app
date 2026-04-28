@@ -51,7 +51,10 @@ function generateTimeSlots(anchor?: Date | null): { label: string; value: string
   const mins = base.getMinutes();
   const nextSlot = new Date(base);
   nextSlot.setMinutes(Math.ceil(mins / 15) * 15, 0, 0);
-  if (nextSlot <= base) nextSlot.setMinutes(nextSlot.getMinutes() + 15);
+  // Only bump if rounding produced a slot strictly before base (e.g. base had seconds).
+  // When base lands exactly on a 15-min mark (common for opening times like 08:00),
+  // keep that slot — bumping would skip the first valid reopening time.
+  if (nextSlot < base) nextSlot.setMinutes(nextSlot.getMinutes() + 15);
 
   const limit = new Date(nextSlot.getTime() + 3 * 60 * 60 * 1000);
   while (nextSlot <= limit) {
