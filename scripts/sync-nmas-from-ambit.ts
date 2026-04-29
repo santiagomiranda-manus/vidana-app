@@ -6,7 +6,9 @@
 // Rules:
 //   - Items in Ambit not in Vidana  → CREATE (with imageUrl, price, category)
 //   - Items in both                 → UPDATE name casing / price / category / imageUrl
-//   - Items in Vidana not in Ambit  → DEACTIVATE (available: false) — never delete
+//   - Items in Vidana not in Ambit  → KEEP (operator-only items like breakfast
+//                                          live in Vidana but never appear on Ambit;
+//                                          deactivation is manual, never automatic)
 //
 // Intentional exception: the exec-lunch "Comida" item has modifier-based pricing.
 // Ambit lists it at $0 (modifier driven). We preserve Vidana's current price on
@@ -137,7 +139,6 @@ async function main() {
   console.log(`   Found ${currentItems.length} existing menuItems\n`);
 
   let toCreate = 0, toUpdate = 0, unchanged = 0;
-  const toDeactivate = 0;
   const batch = db.batch();
 
   // Track which Ambit items found a match in Vidana
@@ -213,10 +214,9 @@ async function main() {
   console.log(`\n📊  Summary:`);
   console.log(`       create     : ${toCreate}`);
   console.log(`       update     : ${toUpdate}`);
-  console.log(`       deactivate : ${toDeactivate}`);
   console.log(`       unchanged  : ${unchanged}`);
 
-  if (!DRY_RUN && (toCreate + toUpdate + toDeactivate) > 0) {
+  if (!DRY_RUN && (toCreate + toUpdate) > 0) {
     await batch.commit();
     console.log(`\n✅  Committed.`);
   } else if (DRY_RUN) {
