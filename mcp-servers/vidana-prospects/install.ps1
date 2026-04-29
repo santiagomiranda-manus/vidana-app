@@ -19,27 +19,38 @@
 
 $ErrorActionPreference = 'Stop'
 
+# Force UTF-8 output so accented characters render in legacy Windows
+# PowerShell consoles (5.1 still defaults to cp1252). Best-effort — older
+# PowerShell hosts may ignore some of these.
+try {
+  [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+  $OutputEncoding = [System.Text.UTF8Encoding]::new()
+  if (Get-Command chcp -ErrorAction SilentlyContinue) { chcp 65001 | Out-Null }
+} catch {}
+
+# ASCII-safe status helpers — Windows PowerShell 5.1 + cp1252 mangle Unicode
+# glyphs into "?". Sticking to ASCII keeps the install legible everywhere.
 function Write-Step($msg) {
   Write-Host ""
-  Write-Host "── $msg" -ForegroundColor Cyan
+  Write-Host "-- $msg" -ForegroundColor Cyan
 }
 
 function Write-Ok($msg) {
-  Write-Host "  ✔ $msg" -ForegroundColor Green
+  Write-Host "  [OK] $msg" -ForegroundColor Green
 }
 
 function Write-Warn($msg) {
-  Write-Host "  ⚠ $msg" -ForegroundColor Yellow
+  Write-Host "  [!]  $msg" -ForegroundColor Yellow
 }
 
 function Write-Fail($msg) {
-  Write-Host "  ✘ $msg" -ForegroundColor Red
+  Write-Host "  [X]  $msg" -ForegroundColor Red
 }
 
 Write-Host ""
-Write-Host "═══════════════════════════════════════════════════" -ForegroundColor Magenta
-Write-Host " Vidana Prospects MCP — Instalador para Claude Desktop" -ForegroundColor Magenta
-Write-Host "═══════════════════════════════════════════════════" -ForegroundColor Magenta
+Write-Host "===================================================" -ForegroundColor Magenta
+Write-Host " Vidana Prospects MCP - Instalador para Claude Desktop" -ForegroundColor Magenta
+Write-Host "===================================================" -ForegroundColor Magenta
 
 # ─── 1. Verify / install Node.js ────────────────────────────────────────
 
@@ -54,15 +65,16 @@ try {
       Write-Ok "Node.js $nodeVersion ya instalado"
       $nodeOk = $true
     } else {
-      Write-Warn "Node.js $nodeVersion es muy viejo (necesitamos >=18). Actualizando…"
+      Write-Warn "Node.js $nodeVersion es muy viejo (necesitamos >=18). Actualizando..."
     }
   }
 } catch {}
 
 if (-not $nodeOk) {
   if (Get-Command winget -ErrorAction SilentlyContinue) {
-    Write-Host "  Instalando Node.js LTS via winget…"
-    winget install --id OpenJS.NodeJS.LTS --silent --accept-source-agreements --accept-package-agreements | Out-Null
+    Write-Host "  Instalando Node.js LTS via winget..."
+    Write-Host "  (Si winget pide permiso para los terminos de Microsoft Store, escribe 'S' y Enter.)" -ForegroundColor DarkGray
+    winget install --id OpenJS.NodeJS.LTS --silent --accept-source-agreements --accept-package-agreements --disable-interactivity 2>&1 | Out-Null
     # Refresh PATH so the new node.exe is visible in this session.
     $env:Path = [System.Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [System.Environment]::GetEnvironmentVariable('Path','User')
     $nodeVersion = & node --version 2>$null
@@ -92,8 +104,9 @@ try {
 
 if (-not $gitOk) {
   if (Get-Command winget -ErrorAction SilentlyContinue) {
-    Write-Host "  Instalando Git via winget…"
-    winget install --id Git.Git --silent --accept-source-agreements --accept-package-agreements | Out-Null
+    Write-Host "  Instalando Git via winget..."
+    Write-Host "  (Si winget pide permiso, escribe 'S' y Enter.)" -ForegroundColor DarkGray
+    winget install --id Git.Git --silent --accept-source-agreements --accept-package-agreements --disable-interactivity 2>&1 | Out-Null
     $env:Path = [System.Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [System.Environment]::GetEnvironmentVariable('Path','User')
     if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
       Write-Fail "winget instaló Git pero no lo encuentro en PATH. CIERRA esta ventana de PowerShell, abre una NUEVA, y vuelve a correr el instalador."
@@ -112,7 +125,7 @@ Write-Step "Descargando el repo de Vidana"
 
 $repoDir = Join-Path $HOME "vidana-app"
 if (Test-Path $repoDir) {
-  Write-Host "  Ya existe en $repoDir — actualizando con git pull…"
+  Write-Host "  Ya existe en $repoDir - actualizando con git pull..."
   Push-Location $repoDir
   try {
     git pull --ff-only 2>&1 | Out-Null
@@ -122,7 +135,7 @@ if (Test-Path $repoDir) {
   }
   Pop-Location
 } else {
-  Write-Host "  Clonando en $repoDir…"
+  Write-Host "  Clonando en $repoDir..."
   git clone --depth=1 https://github.com/santiagomirandac97/vidana-app.git $repoDir 2>&1 | Out-Null
   if (-not (Test-Path $repoDir)) {
     Write-Fail "Falló el clone. ¿Conexión a internet? ¿GitHub bloqueado por firewall corporativo?"
@@ -143,13 +156,13 @@ Write-Step "Compilando el MCP server"
 
 Push-Location $mcpDir
 try {
-  Write-Host "  npm install…"
+  Write-Host "  npm install..."
   & npm install --no-audit --no-fund --silent 2>&1 | Out-Null
   if ($LASTEXITCODE -ne 0) {
     Write-Fail "npm install falló. Reintenta el script en una ventana nueva de PowerShell."
     exit 1
   }
-  Write-Host "  npm run build…"
+  Write-Host "  npm run build..."
   & npm run build --silent 2>&1 | Out-Null
   if ($LASTEXITCODE -ne 0) {
     Write-Fail "npm run build falló."
@@ -225,7 +238,7 @@ $newServerEntry = [ordered]@{
 }
 
 if (Test-Path $configPath) {
-  Write-Host "  Mergeando con tu claude_desktop_config.json existente…"
+  Write-Host "  Mergeando con tu claude_desktop_config.json existente..."
   try {
     $existing = Get-Content $configPath -Raw | ConvertFrom-Json
   } catch {
@@ -244,7 +257,7 @@ if (Test-Path $configPath) {
   $existing | ConvertTo-Json -Depth 10 | Set-Content $configPath -Encoding UTF8
   Write-Ok "Config actualizada (otros MCPs preservados)"
 } else {
-  Write-Host "  Creando claude_desktop_config.json nuevo…"
+  Write-Host "  Creando claude_desktop_config.json nuevo..."
   $config = [ordered]@{
     mcpServers = [ordered]@{
       'vidana-prospects' = $newServerEntry
@@ -277,9 +290,9 @@ $env:VIDANA_PROSPECT_PASSWORD = ""
 Remove-Variable plainPassword
 
 Write-Host ""
-Write-Host "═══════════════════════════════════════════════════" -ForegroundColor Green
-Write-Host " ✔ TODO LISTO" -ForegroundColor Green
-Write-Host "═══════════════════════════════════════════════════" -ForegroundColor Green
+Write-Host "===================================================" -ForegroundColor Green
+Write-Host " [OK] TODO LISTO" -ForegroundColor Green
+Write-Host "===================================================" -ForegroundColor Green
 Write-Host ""
 Write-Host "Último paso (manual): " -NoNewline
 Write-Host "REINICIA CLAUDE DESKTOP completamente." -ForegroundColor Yellow
