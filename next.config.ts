@@ -66,13 +66,17 @@ const nextConfig: NextConfig = {
 
     const cspValue = [
       "default-src 'self'",
-      "script-src 'self' 'unsafe-inline' 'unsafe-eval' *.firebaseapp.com *.googleapis.com apis.google.com *.googletagmanager.com",
+      // App Check (reCAPTCHA v3): script + frame from www.google.com / www.gstatic.com
+      "script-src 'self' 'unsafe-inline' 'unsafe-eval' *.firebaseapp.com *.googleapis.com apis.google.com *.googletagmanager.com www.google.com www.gstatic.com",
       "style-src 'self' 'unsafe-inline'",
       "worker-src 'self' blob:",
       "img-src 'self' data: blob: images.unsplash.com picsum.photos placehold.co *.firebasestorage.app firebasestorage.googleapis.com *.googleusercontent.com *.google-analytics.com *.googletagmanager.com images.letseat.mx",
-      "connect-src 'self' *.firebaseio.com *.googleapis.com *.cloudfunctions.net *.run.app wss://*.firebaseio.com *.vidana.com.mx *.google-analytics.com *.analytics.google.com *.googletagmanager.com *.ingest.us.sentry.io *.sentry.io",
+      // App Check: reCAPTCHA v3 mints tokens via XHR to www.google.com (added below);
+      // the App Check token exchange endpoint (content-firebaseappcheck.googleapis.com)
+      // is already covered by the *.googleapis.com wildcard.
+      "connect-src 'self' *.firebaseio.com *.googleapis.com *.cloudfunctions.net *.run.app wss://*.firebaseio.com *.vidana.com.mx *.google-analytics.com *.analytics.google.com *.googletagmanager.com *.ingest.us.sentry.io *.sentry.io www.google.com",
       "font-src 'self' fonts.gstatic.com",
-      "frame-src *.firebaseapp.com accounts.google.com",
+      "frame-src *.firebaseapp.com accounts.google.com www.google.com",
     ].join('; ');
 
     return [

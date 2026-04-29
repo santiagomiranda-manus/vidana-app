@@ -5,6 +5,7 @@ import { initializeApp, getApps, FirebaseApp } from 'firebase/app';
 import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, Firestore, DocumentReference, Query } from 'firebase/firestore';
 import { getAuth, Auth, browserSessionPersistence, inMemoryPersistence, setPersistence } from 'firebase/auth';
 import { getStorage } from 'firebase/storage';
+import { initializeAppCheck, ReCaptchaV3Provider } from 'firebase/app-check';
 import { useMemo } from 'react';
 import { useCollection as useCollectionHook } from './firestore/use-collection';
 import { useDoc as useDocHook } from './firestore/use-doc';
@@ -35,9 +36,37 @@ const getAuthInstance = (app: FirebaseApp): Auth => {
 };
 
 
+// App Check init — gated on NEXT_PUBLIC_RECAPTCHA_SITE_KEY presence.
+// Until enforcement is flipped on in Firebase Console, this is a no-op for
+// rules/data access; tokens are attached to requests but unverified server-side.
+// Wrapped in try/catch so a misconfigured key never bricks app load.
+function initAppCheckOnce(app: FirebaseApp) {
+    if (typeof window === 'undefined') return;
+    const siteKey = process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY;
+    if (!siteKey) return;
+    const flag = '__vidanaAppCheckInitialized';
+    if ((globalThis as any)[flag]) return;
+    try {
+        // Dev-only debug token — prints to console on first load; add to
+        // Firebase Console → App Check → Apps → Manage debug tokens.
+        if (process.env.NODE_ENV !== 'production') {
+            (self as any).FIREBASE_APPCHECK_DEBUG_TOKEN = true;
+        }
+        initializeAppCheck(app, {
+            provider: new ReCaptchaV3Provider(siteKey),
+            isTokenAutoRefreshEnabled: true,
+        });
+        (globalThis as any)[flag] = true;
+    } catch (err) {
+        // Don't fail app boot on App Check errors — log and continue.
+        console.error('[firebase] App Check init failed', err);
+    }
+}
+
 export function initializeFirebase() {
     const isFirstInit = getApps().length === 0;
     const app = isFirstInit ? initializeApp(firebaseConfig) : getApps()[0];
+    if (isFirstInit) initAppCheckOnce(app);
     // Use persistentLocalCache with IndexedDB so data survives page reloads.
     // Multi-tab manager allows multiple tabs to share the same cache.
     // This only runs client-side (FirebaseClientProvider guards SSR).

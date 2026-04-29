@@ -142,9 +142,38 @@ The email trigger function (`onPurchaseRequestWrite`) reads approvers from the c
 - CSP headers only on HTML pages (not static assets — breaks social media previews)
 - `poweredByHeader: false` in next.config.ts
 - HSTS enabled (1 year)
-- Firestore rules pen tested (50+ vectors, 0 breaches)
+- Firestore rules pen tested (50+ vectors, 0 breaches); rules unit tests at `tests/rules/` (run via `npm run test:rules`)
 - Survey responses validated: surveyId match, required fields, max 50 answers, 10KB size limit
 - Contact form rate limited by IP (5/hr) + email (3/hr)
+
+### App Check rollout
+
+App Check init is wired in `src/firebase/index.ts` and gated on
+`NEXT_PUBLIC_RECAPTCHA_SITE_KEY`. Until the key is set, init is a no-op —
+safe to ship un-configured.
+
+**Roll out in stages, never flip enforcement on cold:**
+
+1. **Register a reCAPTCHA v3 site key** at console.firebase.google.com →
+   App Check → Apps → Web (use vidana.com.mx as the domain). Firebase
+   wires this through to Google reCAPTCHA admin automatically.
+2. Set `NEXT_PUBLIC_RECAPTCHA_SITE_KEY` in `.env.local` AND `apphosting.yaml`,
+   redeploy. Web clients now mint App Check tokens but the server doesn't
+   enforce them — zero risk.
+3. **Watch the App Check metrics page in Firebase Console for 3-7 days.**
+   You're looking for >99% of legitimate Firestore traffic to show "Verified
+   requests". The metric breaks out per-service (Firestore, Storage, Functions).
+4. Only when a service's verified-request rate is high enough, flip its
+   enforcement to **Enforced** in the console. Start with Storage (lowest
+   blast radius), then Functions, then Firestore.
+5. **iOS Capacitor caveat:** the iOS app loads vidana.com.mx in a webview
+   (remote-URL approach), so it shares the same reCAPTCHA path as the web.
+   Watch iOS-specific verified-request rates closely before enforcing —
+   in-app webviews sometimes have lower bot-detection scores than Safari.
+
+**Dev mode debug tokens:** when `NODE_ENV !== 'production'`, the SDK prints
+a debug token to the console on first load. Add it at console.firebase.google.com
+→ App Check → Apps → ⋮ → Manage debug tokens. Tokens scoped per-developer.
 
 ## Legal Pages
 
