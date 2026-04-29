@@ -42,6 +42,9 @@ await env.withSecurityRulesDisabled(async (ctx) => {
   await setDoc(doc(db, 'users', 'opsA'),      { uid: 'opsA',      name: 'O', email: 'o@a.mx', role: 'operations', companyId: 'compA' });
   await setDoc(doc(db, 'users', 'opsB'),      { uid: 'opsB',      name: 'P', email: 'p@b.mx', role: 'operations', companyId: 'compB' });
   await setDoc(doc(db, 'users', 'cooA'),      { uid: 'cooA',      name: 'C', email: 'c@a.mx', role: 'coo',        companyId: 'compA' });
+  await setDoc(doc(db, 'users', 'finA'),      { uid: 'finA',      name: 'F', email: 'f@a.mx', role: 'finanzas',   companyId: 'compA' });
+  await setDoc(doc(db, 'users', 'ceoA'),      { uid: 'ceoA',      name: 'E', email: 'e@a.mx', role: 'ceo',        companyId: 'compA' });
+  await setDoc(doc(db, 'users', 'accA'),      { uid: 'accA',      name: 'S', email: 's@a.mx', role: 'accionista', companyId: 'compA' });
   await setDoc(doc(db, 'users', 'custA'),     { uid: 'custA',     name: 'X', email: 'x@a.mx', role: 'customer',   companyId: 'compA' });
   await setDoc(doc(db, 'users', 'custB'),     { uid: 'custB',     name: 'Y', email: 'y@b.mx', role: 'customer',   companyId: 'compB' });
   await setDoc(doc(db, 'companies', 'compA'), { name: 'Co A' });
@@ -152,6 +155,16 @@ await env.withSecurityRulesDisabled(async (c) => {
 
 await expectSucceed('admin reads prospect',                getDoc(doc(ctx('admin1'), 'prospects', 'p1')));
 await expectSucceed('coo reads prospect (admin-level)',    getDoc(doc(ctx('cooA'),   'prospects', 'p1')));
+await expectSucceed('finanzas reads prospect',             getDoc(doc(ctx('finA'),   'prospects', 'p1')));
+await expectSucceed('ceo reads prospect',                  getDoc(doc(ctx('ceoA'),   'prospects', 'p1')));
+await expectSucceed('accionista reads prospect',           getDoc(doc(ctx('accA'),   'prospects', 'p1')));
+await expectSucceed('finanzas creates prospect',           seedProspect(ctx('finA'), 'p_fin'));
+await expectSucceed('ceo creates prospect',                seedProspect(ctx('ceoA'), 'p_ceo'));
+await expectSucceed('accionista creates prospect',         seedProspect(ctx('accA'), 'p_acc'));
+await expectSucceed('finanzas creates activity',           setDoc(doc(ctx('finA'), 'prospects', 'p1', 'activities', 'a_fin'), {
+  type: 'note', payload: { text: 'finanzas note' }, at: '2026-04-29T03:00:00.000Z', by: 'finA',
+}));
+await expectSucceed('ceo reads emailTemplate',             getDoc(doc(ctx('ceoA'), 'emailTemplates', 't1')));
 await expectSucceed('admin lists prospects',               getDocs(collection(ctx('admin1'), 'prospects')));
 await expectSucceed('admin creates prospect',              seedProspect(ctx('admin1'), 'p2'));
 await expectSucceed('admin updates prospect',              setDoc(doc(ctx('admin1'), 'prospects', 'p1'), {

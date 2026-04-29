@@ -18,6 +18,7 @@ import { StaggerChildren, StaggerItem } from '@/components/ui/stagger-children';
 import { type Company, type Consumption } from '@/lib/types';
 import { toZonedTime, formatInTimeZone } from 'date-fns-tz';
 import { APP_TIMEZONE, isAdminRole } from '@/lib/constants';
+import { ProximasAccionesWidget } from './components/ProximasAccionesWidget';
 import { startOfMonth, format } from 'date-fns';
 import { es } from 'date-fns/locale';
 
@@ -157,6 +158,9 @@ export default function SelectionPage() {
             <KpiCard label="Empresas activas" value={activeCompaniesCount} loading={companiesLoading} variant="default" />
           </StaggerItem>
         </StaggerChildren>
+
+        {/* CRM nudges — admin-tier only */}
+        {isAdmin && <ProximasAccionesWidget />}
 
         {/* Quick access grid */}
         <SectionLabel className="mb-5">Acceso rápido</SectionLabel>
