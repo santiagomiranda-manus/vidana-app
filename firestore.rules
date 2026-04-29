@@ -390,5 +390,27 @@ service cloud.firestore {
       allow create: if request.auth != null && isAdminLevel();
       allow update, delete: if false;
     }
+
+    // — CRM Prospect Pipeline (top-level, internal only) ─────────────────────
+    // Internal sales pipeline. Admin-level roles only (admin/coo/finanzas/ceo/accionista).
+    // Activities are append-only (audit integrity); prospects soft-archive only.
+    // See docs/features/crm-pipeline-plan.md.
+
+    match /prospects/{prospectId} {
+      allow get, list:    if request.auth != null && isAdminLevel();
+      allow create, update: if request.auth != null && isAdminLevel();
+      allow delete:       if false;  // soft-archive via archived: true only
+
+      match /activities/{activityId} {
+        allow get, list:  if request.auth != null && isAdminLevel();
+        allow create:     if request.auth != null && isAdminLevel();
+        allow update, delete: if false;  // audit integrity
+      }
+    }
+
+    match /emailTemplates/{templateId} {
+      allow get, list:    if request.auth != null && isAdminLevel();
+      allow create, update, delete: if request.auth != null && isAdminLevel();
+    }
   }
 }

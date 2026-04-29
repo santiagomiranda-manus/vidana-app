@@ -510,3 +510,121 @@ export interface SurveyResponse {
   answers: Record<string, number | string | string[]>; // questionId → 1–5 for ratings, string for text/mc, string[] for multi_select, number 0–10 for nps
   deviceFingerprint?: string;               // SHA-256 hash for duplicate prevention
 }
+
+// ─── CRM Prospect Pipeline ───────────────────────────────────────────────
+// Internal sales pipeline. Top-level prospects/ collection, separate from
+// multi-tenant client data. See docs/features/crm-pipeline-plan.md.
+
+export type ProspectStage =
+  | 'cold'
+  | 'contacted'
+  | 'discovery'
+  | 'proposal'
+  | 'negotiation'
+  | 'closed_won'
+  | 'closed_lost';
+
+/** Active stages shown in the Pipeline kanban (not closed) */
+export const ACTIVE_PROSPECT_STAGES: readonly ProspectStage[] = [
+  'cold',
+  'contacted',
+  'discovery',
+  'proposal',
+  'negotiation',
+] as const;
+
+export const CLOSED_PROSPECT_STAGES: readonly ProspectStage[] = [
+  'closed_won',
+  'closed_lost',
+] as const;
+
+export type ProspectLostReason =
+  | 'price'
+  | 'fit'
+  | 'budget'
+  | 'no_response'
+  | 'competitor'
+  | 'timing'
+  | 'other';
+
+export type ProspectSizeBucket = '<50' | '50-200' | '200-1000' | '1000+';
+
+export interface ProspectContact {
+  name: string;
+  role?: string;
+  email?: string;
+  phone?: string;
+}
+
+export interface ProspectLocation {
+  city: string;            // required
+  state?: string;
+  country?: string;        // defaults to "MX" on create
+}
+
+export interface ProspectResearch {
+  summary: string;         // markdown
+  sources: string[];       // URLs
+  generatedAt: string;     // ISO
+  generatedBy: string;     // 'service_account' | uid
+}
+
+/** Discriminated union — adding a new type should fail every consumer's switch */
+export type ProspectActivityType =
+  | 'created'
+  | 'stage_change'
+  | 'note'
+  | 'email_drafted'
+  | 'email_sent'
+  | 'call'
+  | 'meeting'
+  | 'follow_up';
+
+export type ProspectActivity =
+  | { id?: string; type: 'created';        payload: Record<string, never>;                                                          at: string; by: string }
+  | { id?: string; type: 'stage_change';   payload: { from: ProspectStage; to: ProspectStage };                                     at: string; by: string }
+  | { id?: string; type: 'note';           payload: { text: string };                                                               at: string; by: string }
+  | { id?: string; type: 'email_drafted';  payload: { subject: string; snippet: string; templateId?: string };                      at: string; by: string }
+  | { id?: string; type: 'email_sent';     payload: { subject: string; snippet: string; templateId?: string };                      at: string; by: string }
+  | { id?: string; type: 'call';           payload: { summary: string; durationMin?: number };                                      at: string; by: string }
+  | { id?: string; type: 'meeting';        payload: { summary: string; durationMin?: number };                                      at: string; by: string }
+  | { id?: string; type: 'follow_up';      payload: { dueAt: string; note?: string };                                               at: string; by: string };
+
+export interface Prospect {
+  id?: string;
+  companyName: string;                          // required
+  companyNameNormalized: string;                // required — lowercase NFD-stripped, used for dedup
+  location: ProspectLocation;                   // city required
+  industry?: string;
+  website?: string;
+  websiteNormalized?: string;                   // for dedup (lowercase, www. stripped, trailing / stripped)
+  size?: ProspectSizeBucket;
+  stage: ProspectStage;
+  contacts?: ProspectContact[];
+  notes?: string;                               // operator-curated markdown
+  research?: ProspectResearch;                  // set by AI script only
+  last_activity_at: string;                     // ISO — denormalized for kanban + widget queries
+  last_activity_type?: ProspectActivityType;    // denormalized
+  nextActionAt?: string;                        // ISO — for follow-up surfacing
+  lostReason?: ProspectLostReason;              // required if stage === 'closed_lost'
+  lostNotes?: string;                           // optional free-text detail when closed_lost
+  linkedCompanyId?: string;                     // one-way pointer set on closed_won
+  source: 'manual' | 'ai_research';
+  addedVia: 'web' | 'claude_code';
+  archived: boolean;                            // soft-delete flag (default false)
+  createdAt: string;
+  updatedAt: string;
+  createdBy: string;                            // uid | 'service_account'
+}
+
+export interface EmailTemplate {
+  id?: string;
+  name: string;
+  subject: string;                              // supports {{placeholder}}
+  body: string;                                 // supports {{placeholder}}, plain text or markdown
+  placeholders?: string[];                      // e.g. ['companyName','firstName']
+  stage?: ProspectStage;                        // optional binding
+  createdAt: string;
+  updatedAt: string;
+  createdBy: string;
+}

@@ -126,5 +126,83 @@ await expectSucceed('operations reads own company doc (page bootstrap)',
 await expectSucceed('operations CAN issue list against users (residual gap; UI prevents misuse)',
   getDocs(query(collection(ctx('opsA'), 'users'), where('companyId', '==', 'compB'))));
 
+// ─── CRM Prospect Pipeline ───────────────────────────────────────────────
+// Verify admin-level can CRUD prospects + create activities; everyone else denied.
+// Verify activity update/delete denied even for admins (audit integrity).
+// Verify prospect delete denied (soft-archive only).
+
+console.log('\n# prospects — admin-level access');
+const seedProspect = (db, id, extra = {}) => setDoc(doc(db, 'prospects', id), {
+  companyName: 'Seed', companyNameNormalized: 'seed',
+  location: { city: 'CDMX', country: 'MX' },
+  stage: 'cold', source: 'manual', addedVia: 'web', archived: false,
+  last_activity_at: '2026-04-29T00:00:00.000Z',
+  createdAt: '2026-04-29T00:00:00.000Z', updatedAt: '2026-04-29T00:00:00.000Z',
+  createdBy: 'admin1',
+  ...extra,
+});
+
+// Seed one prospect for read tests using admin context
+await env.withSecurityRulesDisabled(async (c) => {
+  await seedProspect(c.firestore(), 'p1');
+  await setDoc(doc(c.firestore(), 'prospects', 'p1', 'activities', 'a1'), {
+    type: 'created', payload: {}, at: '2026-04-29T00:00:00.000Z', by: 'admin1',
+  });
+});
+
+await expectSucceed('admin reads prospect',                getDoc(doc(ctx('admin1'), 'prospects', 'p1')));
+await expectSucceed('coo reads prospect (admin-level)',    getDoc(doc(ctx('cooA'),   'prospects', 'p1')));
+await expectSucceed('admin lists prospects',               getDocs(collection(ctx('admin1'), 'prospects')));
+await expectSucceed('admin creates prospect',              seedProspect(ctx('admin1'), 'p2'));
+await expectSucceed('admin updates prospect',              setDoc(doc(ctx('admin1'), 'prospects', 'p1'), {
+  companyName: 'Seed Updated', companyNameNormalized: 'seed updated',
+  location: { city: 'CDMX', country: 'MX' },
+  stage: 'cold', source: 'manual', addedVia: 'web', archived: false,
+  last_activity_at: '2026-04-29T01:00:00.000Z',
+  createdAt: '2026-04-29T00:00:00.000Z', updatedAt: '2026-04-29T01:00:00.000Z',
+  createdBy: 'admin1',
+}));
+
+console.log('\n# prospects — non-admin denied');
+await expectFail('operations cannot read prospect',        getDoc(doc(ctx('opsA'),  'prospects', 'p1')));
+await expectFail('operations cannot list prospects',       getDocs(collection(ctx('opsA'),  'prospects')));
+await expectFail('operations cannot create prospect',      seedProspect(ctx('opsA'),  'p3'));
+await expectFail('customer cannot read prospect',          getDoc(doc(ctx('custA'), 'prospects', 'p1')));
+await expectFail('customer cannot list prospects',         getDocs(collection(ctx('custA'), 'prospects')));
+await expectFail('customer cannot create prospect',        seedProspect(ctx('custA'), 'p4'));
+await expectFail('anonymous cannot read prospect',         getDoc(doc(anon(), 'prospects', 'p1')));
+await expectFail('anonymous cannot list prospects',        getDocs(collection(anon(), 'prospects')));
+
+console.log('\n# prospects — delete denied even for admin (soft-archive only)');
+const { deleteDoc } = await import('firebase/firestore');
+await expectFail('admin cannot delete prospect',           deleteDoc(doc(ctx('admin1'), 'prospects', 'p1')));
+
+console.log('\n# prospects/activities — admin can read+create, update/delete denied');
+await expectSucceed('admin reads activity',                getDoc(doc(ctx('admin1'), 'prospects', 'p1', 'activities', 'a1')));
+await expectSucceed('admin lists activities',              getDocs(collection(ctx('admin1'), 'prospects', 'p1', 'activities')));
+await expectSucceed('admin creates activity',              setDoc(doc(ctx('admin1'), 'prospects', 'p1', 'activities', 'a2'), {
+  type: 'note', payload: { text: 'hello' }, at: '2026-04-29T01:00:00.000Z', by: 'admin1',
+}));
+await expectFail   ('admin cannot update activity (audit)', setDoc(doc(ctx('admin1'), 'prospects', 'p1', 'activities', 'a1'), {
+  type: 'note', payload: { text: 'tampered' }, at: '2026-04-29T02:00:00.000Z', by: 'admin1',
+}));
+await expectFail   ('admin cannot delete activity (audit)', deleteDoc(doc(ctx('admin1'), 'prospects', 'p1', 'activities', 'a1')));
+await expectFail   ('operations cannot read activities',   getDocs(collection(ctx('opsA'),  'prospects', 'p1', 'activities')));
+await expectFail   ('customer cannot read activities',     getDocs(collection(ctx('custA'), 'prospects', 'p1', 'activities')));
+
+console.log('\n# emailTemplates — admin CRUD, others denied');
+const seedTemplate = (db, id) => setDoc(doc(db, 'emailTemplates', id), {
+  name: 'First touch', subject: 'Hola {{companyName}}', body: 'Cuerpo',
+  createdAt: '2026-04-29T00:00:00.000Z', updatedAt: '2026-04-29T00:00:00.000Z', createdBy: 'admin1',
+});
+await env.withSecurityRulesDisabled(async (c) => { await seedTemplate(c.firestore(), 't1'); });
+
+await expectSucceed('admin reads template',                getDoc(doc(ctx('admin1'), 'emailTemplates', 't1')));
+await expectSucceed('admin creates template',              seedTemplate(ctx('admin1'), 't2'));
+await expectSucceed('admin deletes template',              deleteDoc(doc(ctx('admin1'), 'emailTemplates', 't2')));
+await expectFail   ('operations cannot read template',     getDoc(doc(ctx('opsA'),  'emailTemplates', 't1')));
+await expectFail   ('customer cannot read template',       getDoc(doc(ctx('custA'), 'emailTemplates', 't1')));
+await expectFail   ('anonymous cannot list templates',     getDocs(collection(anon(), 'emailTemplates')));
+
 await env.cleanup();
 console.log(process.exitCode === 1 ? '\nFAILED' : '\nALL PASSED');
