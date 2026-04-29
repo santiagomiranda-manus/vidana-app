@@ -1,0 +1,296 @@
+# Vidana Prospects MCP — auto-installer for Windows / Claude Desktop.
+#
+# Designed to be run as a one-liner from PowerShell:
+#
+#   iwr https://raw.githubusercontent.com/santiagomirandac97/vidana-app/main/mcp-servers/vidana-prospects/install.ps1 | iex
+#
+# What it does, end-to-end:
+#   1. Checks for Node.js and Git, installs via winget if missing.
+#   2. Clones (or git-pulls) santiagomirandac97/vidana-app into $HOME\vidana-app.
+#   3. Runs npm install + npm run build inside the MCP folder.
+#   4. Prompts for the operator's Vidana admin password (no echo).
+#   5. Runs the smoke test (auth + read 3 prospects).
+#   6. Merges the MCP server entry into %APPDATA%\Claude\claude_desktop_config.json,
+#      preserving any existing MCP servers.
+#   7. Copies SKILL.md into %APPDATA%\Claude\skills\add-vidana-prospect\.
+#   8. Tells the user to restart Claude Desktop.
+#
+# Idempotent — safe to re-run for updates.
+
+$ErrorActionPreference = 'Stop'
+
+function Write-Step($msg) {
+  Write-Host ""
+  Write-Host "── $msg" -ForegroundColor Cyan
+}
+
+function Write-Ok($msg) {
+  Write-Host "  ✔ $msg" -ForegroundColor Green
+}
+
+function Write-Warn($msg) {
+  Write-Host "  ⚠ $msg" -ForegroundColor Yellow
+}
+
+function Write-Fail($msg) {
+  Write-Host "  ✘ $msg" -ForegroundColor Red
+}
+
+Write-Host ""
+Write-Host "═══════════════════════════════════════════════════" -ForegroundColor Magenta
+Write-Host " Vidana Prospects MCP — Instalador para Claude Desktop" -ForegroundColor Magenta
+Write-Host "═══════════════════════════════════════════════════" -ForegroundColor Magenta
+
+# ─── 1. Verify / install Node.js ────────────────────────────────────────
+
+Write-Step "Verificando Node.js"
+
+$nodeOk = $false
+try {
+  $nodeVersion = & node --version 2>$null
+  if ($nodeVersion -match '^v(\d+)') {
+    $major = [int]$Matches[1]
+    if ($major -ge 18) {
+      Write-Ok "Node.js $nodeVersion ya instalado"
+      $nodeOk = $true
+    } else {
+      Write-Warn "Node.js $nodeVersion es muy viejo (necesitamos >=18). Actualizando…"
+    }
+  }
+} catch {}
+
+if (-not $nodeOk) {
+  if (Get-Command winget -ErrorAction SilentlyContinue) {
+    Write-Host "  Instalando Node.js LTS via winget…"
+    winget install --id OpenJS.NodeJS.LTS --silent --accept-source-agreements --accept-package-agreements | Out-Null
+    # Refresh PATH so the new node.exe is visible in this session.
+    $env:Path = [System.Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [System.Environment]::GetEnvironmentVariable('Path','User')
+    $nodeVersion = & node --version 2>$null
+    if (-not $nodeVersion) {
+      Write-Fail "winget instaló Node pero no lo encuentro en PATH. CIERRA esta ventana de PowerShell, abre una NUEVA, y vuelve a correr el instalador."
+      exit 1
+    }
+    Write-Ok "Node.js $nodeVersion instalado"
+  } else {
+    Write-Fail "No tengo winget. Instala Node.js LTS manualmente desde https://nodejs.org y vuelve a correr este script."
+    exit 1
+  }
+}
+
+# ─── 2. Verify / install Git ────────────────────────────────────────────
+
+Write-Step "Verificando Git"
+
+$gitOk = $false
+try {
+  $gitVersion = & git --version 2>$null
+  if ($gitVersion) {
+    Write-Ok "$gitVersion ya instalado"
+    $gitOk = $true
+  }
+} catch {}
+
+if (-not $gitOk) {
+  if (Get-Command winget -ErrorAction SilentlyContinue) {
+    Write-Host "  Instalando Git via winget…"
+    winget install --id Git.Git --silent --accept-source-agreements --accept-package-agreements | Out-Null
+    $env:Path = [System.Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [System.Environment]::GetEnvironmentVariable('Path','User')
+    if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
+      Write-Fail "winget instaló Git pero no lo encuentro en PATH. CIERRA esta ventana de PowerShell, abre una NUEVA, y vuelve a correr el instalador."
+      exit 1
+    }
+    Write-Ok "Git instalado"
+  } else {
+    Write-Fail "No tengo winget. Instala Git desde https://git-scm.com/download/win y vuelve a correr este script."
+    exit 1
+  }
+}
+
+# ─── 3. Clone / update the repo ─────────────────────────────────────────
+
+Write-Step "Descargando el repo de Vidana"
+
+$repoDir = Join-Path $HOME "vidana-app"
+if (Test-Path $repoDir) {
+  Write-Host "  Ya existe en $repoDir — actualizando con git pull…"
+  Push-Location $repoDir
+  try {
+    git pull --ff-only 2>&1 | Out-Null
+    Write-Ok "Repo actualizado"
+  } catch {
+    Write-Warn "git pull falló (posiblemente cambios locales). Continuando con la versión actual."
+  }
+  Pop-Location
+} else {
+  Write-Host "  Clonando en $repoDir…"
+  git clone --depth=1 https://github.com/santiagomirandac97/vidana-app.git $repoDir 2>&1 | Out-Null
+  if (-not (Test-Path $repoDir)) {
+    Write-Fail "Falló el clone. ¿Conexión a internet? ¿GitHub bloqueado por firewall corporativo?"
+    exit 1
+  }
+  Write-Ok "Repo clonado"
+}
+
+$mcpDir = Join-Path $repoDir "mcp-servers\vidana-prospects"
+if (-not (Test-Path $mcpDir)) {
+  Write-Fail "No encontré $mcpDir. Algo raro con el repo."
+  exit 1
+}
+
+# ─── 4. Install npm deps + build ────────────────────────────────────────
+
+Write-Step "Compilando el MCP server"
+
+Push-Location $mcpDir
+try {
+  Write-Host "  npm install…"
+  & npm install --no-audit --no-fund --silent 2>&1 | Out-Null
+  if ($LASTEXITCODE -ne 0) {
+    Write-Fail "npm install falló. Reintenta el script en una ventana nueva de PowerShell."
+    exit 1
+  }
+  Write-Host "  npm run build…"
+  & npm run build --silent 2>&1 | Out-Null
+  if ($LASTEXITCODE -ne 0) {
+    Write-Fail "npm run build falló."
+    exit 1
+  }
+  if (-not (Test-Path (Join-Path $mcpDir "dist\index.js"))) {
+    Write-Fail "El build no produjo dist\index.js."
+    exit 1
+  }
+  Write-Ok "MCP server compilado"
+} finally {
+  Pop-Location
+}
+
+# ─── 5. Ask for password + smoke test ───────────────────────────────────
+
+Write-Step "Configurando tu cuenta de Vidana"
+
+Write-Host "  Email de Vidana: andres@vidana.com.mx"
+$password = Read-Host -AsSecureString "  Password de Vidana (la misma que usas en vidana.com.mx)"
+$bstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($password)
+$plainPassword = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)
+[System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+
+if ([string]::IsNullOrWhiteSpace($plainPassword)) {
+  Write-Fail "Password vacío. Vuelve a correr el instalador."
+  exit 1
+}
+
+Write-Step "Verificando que tu password funcione (smoke test)"
+
+$env:VIDANA_PROSPECT_EMAIL = "andres@vidana.com.mx"
+$env:VIDANA_PROSPECT_PASSWORD = $plainPassword
+
+Push-Location $mcpDir
+try {
+  $smokeOutput = & npm run smoke 2>&1 | Out-String
+  if ($LASTEXITCODE -ne 0) {
+    Write-Fail "Smoke test falló. Output:"
+    Write-Host $smokeOutput -ForegroundColor DarkGray
+    Write-Host ""
+    Write-Host "Posibles causas:" -ForegroundColor Yellow
+    Write-Host "  • Password incorrecto — pruébalo en https://vidana.com.mx primero" -ForegroundColor Yellow
+    Write-Host "  • Tu cuenta perdió permiso de admin — avísale a Santiago" -ForegroundColor Yellow
+    exit 1
+  }
+  Write-Ok "Auth + lectura de prospects funcionan"
+} finally {
+  Pop-Location
+}
+
+# ─── 6. Merge into claude_desktop_config.json ───────────────────────────
+
+Write-Step "Conectando el MCP a Claude Desktop"
+
+$claudeDir = Join-Path $env:APPDATA "Claude"
+$configPath = Join-Path $claudeDir "claude_desktop_config.json"
+
+if (-not (Test-Path $claudeDir)) {
+  New-Item -ItemType Directory -Force -Path $claudeDir | Out-Null
+}
+
+$mcpDistPath = Join-Path $mcpDir "dist\index.js"
+
+# Build the new server entry as a hashtable so JSON serialization is clean.
+$newServerEntry = [ordered]@{
+  command = "node"
+  args    = @($mcpDistPath)
+  env     = [ordered]@{
+    VIDANA_PROSPECT_EMAIL    = "andres@vidana.com.mx"
+    VIDANA_PROSPECT_PASSWORD = $plainPassword
+  }
+}
+
+if (Test-Path $configPath) {
+  Write-Host "  Mergeando con tu claude_desktop_config.json existente…"
+  try {
+    $existing = Get-Content $configPath -Raw | ConvertFrom-Json
+  } catch {
+    Write-Fail "Tu claude_desktop_config.json tiene JSON inválido. Te dejo el viejo en .bak y arranco de cero."
+    Copy-Item $configPath "$configPath.bak"
+    $existing = [PSCustomObject]@{}
+  }
+
+  # Make sure mcpServers exists.
+  if (-not $existing.PSObject.Properties.Match('mcpServers').Count) {
+    $existing | Add-Member -MemberType NoteProperty -Name 'mcpServers' -Value ([PSCustomObject]@{}) -Force
+  }
+  # Add or replace the vidana-prospects entry.
+  $existing.mcpServers | Add-Member -MemberType NoteProperty -Name 'vidana-prospects' -Value $newServerEntry -Force
+
+  $existing | ConvertTo-Json -Depth 10 | Set-Content $configPath -Encoding UTF8
+  Write-Ok "Config actualizada (otros MCPs preservados)"
+} else {
+  Write-Host "  Creando claude_desktop_config.json nuevo…"
+  $config = [ordered]@{
+    mcpServers = [ordered]@{
+      'vidana-prospects' = $newServerEntry
+    }
+  }
+  $config | ConvertTo-Json -Depth 10 | Set-Content $configPath -Encoding UTF8
+  Write-Ok "Config creada en $configPath"
+}
+
+# ─── 7. Copy the skill ──────────────────────────────────────────────────
+
+Write-Step "Instalando el skill (contexto de Vidana para Claude)"
+
+$skillTargetDir = Join-Path $claudeDir "skills\add-vidana-prospect"
+$skillSource = Join-Path $mcpDir "skill\SKILL.md"
+
+if (-not (Test-Path $skillSource)) {
+  Write-Fail "No encontré $skillSource. ¿Pull falló?"
+  exit 1
+}
+
+New-Item -ItemType Directory -Force -Path $skillTargetDir | Out-Null
+Copy-Item $skillSource $skillTargetDir -Force
+Write-Ok "Skill copiado a $skillTargetDir"
+
+# ─── 8. Done ────────────────────────────────────────────────────────────
+
+# Wipe the password from this session's env so it doesn't linger in history.
+$env:VIDANA_PROSPECT_PASSWORD = ""
+Remove-Variable plainPassword
+
+Write-Host ""
+Write-Host "═══════════════════════════════════════════════════" -ForegroundColor Green
+Write-Host " ✔ TODO LISTO" -ForegroundColor Green
+Write-Host "═══════════════════════════════════════════════════" -ForegroundColor Green
+Write-Host ""
+Write-Host "Último paso (manual): " -NoNewline
+Write-Host "REINICIA CLAUDE DESKTOP completamente." -ForegroundColor Yellow
+Write-Host ""
+Write-Host "  • Clic derecho en el ícono de Claude en la bandeja del sistema (esquina inferior derecha)"
+Write-Host "  • Quit / Salir"
+Write-Host "  • Vuelve a abrir Claude Desktop"
+Write-Host ""
+Write-Host "Después abre un chat nuevo y pruébalo:" -ForegroundColor Cyan
+Write-Host '  > "Muéstrame los últimos 5 prospectos del CRM"'
+Write-Host '  > "Agrega Bimbo Planta Lerma al CRM"'
+Write-Host ""
+Write-Host "Si necesitas actualizar más adelante, vuelve a correr el mismo comando que usaste para instalar." -ForegroundColor DarkGray
+Write-Host ""

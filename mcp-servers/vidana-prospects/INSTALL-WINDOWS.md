@@ -4,7 +4,35 @@ For **Andrés** — sets up an MCP server inside Claude Desktop on Windows so
 you can add CRM prospects by chatting with Claude. Read-only on the Vidana
 codebase; the server can only touch the `prospects/` collection.
 
-## What you need
+## ⚡ The one-line install (recommended)
+
+Open **PowerShell** (Windows key → escribe "PowerShell" → Enter), pega
+esto, dale Enter, y mete tu password de Vidana cuando te lo pida:
+
+```powershell
+iwr https://raw.githubusercontent.com/santiagomirandac97/vidana-app/main/mcp-servers/vidana-prospects/install.ps1 | iex
+```
+
+El script:
+
+1. Instala Node.js + Git si no los tienes (vía winget — viene en Windows 10/11)
+2. Clona el repo en `%USERPROFILE%\vidana-app`
+3. Compila el MCP server
+4. Te pide tu password de Vidana (no se imprime en pantalla)
+5. Hace un smoke test (verifica que el password funcione + que veas prospects)
+6. Mergea la entrada en `claude_desktop_config.json` (preserva otros MCPs si tienes)
+7. Copia el skill a `%APPDATA%\Claude\skills\add-vidana-prospect\`
+8. Te dice: **reinicia Claude Desktop completamente** (no basta cerrar la ventana — clic derecho en el ícono de la bandeja → Quit, y vuélvelo a abrir)
+
+Después de reiniciar, abre un chat nuevo y prueba: *"Muéstrame los últimos 5 prospectos del CRM"*.
+
+Para actualizar el MCP cuando Santiago le mueva algo, **corre el mismo comando otra vez** — es idempotente.
+
+---
+
+## Manual install (si prefieres ver cada paso)
+
+### What you need
 
 - Windows 10 or 11
 - **Node.js 20 or newer** — https://nodejs.org → "LTS" installer
