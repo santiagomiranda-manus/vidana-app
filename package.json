@@ -8,7 +8,7 @@
     "genkit:watch": "genkit start -- tsx --watch src/ai/dev.ts",
     "build": "NODE_ENV=production next build",
     "start": "next start",
-    "lint": "next lint",
+    "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test:rules": "cd tests/rules && (test -d node_modules || npm install --silent --no-audit --no-fund) && cd ../.. && PATH=\"/opt/homebrew/opt/openjdk@21/bin:$PATH\" npx --yes firebase-tools@latest emulators:exec --only firestore --project vidana-rules-test \"node tests/rules/test.mjs\""
   },
@@ -80,6 +80,8 @@
     "@types/node": "^20",
     "@types/react": "^18",
     "@types/react-dom": "^18",
+    "eslint": "^9.39.4",
+    "eslint-config-next": "^15.5.15",
     "genkit-cli": "^1.20.0",
     "jest": "^30.2.0",
     "postcss": "^8",
