@@ -21,7 +21,7 @@ async function main() {
     query(
       collection(db, 'prospects'),
       where('archived', '==', false),
-      orderBy('createdAt', 'desc'),
+      orderBy('updatedAt', 'desc'),
       limit(3),
     ),
   );

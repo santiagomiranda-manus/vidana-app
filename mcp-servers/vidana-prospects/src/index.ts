@@ -150,11 +150,14 @@ const ListRecentArgs = z.object({
 
 async function listRecent(n = 10): Promise<Array<Record<string, unknown>>> {
   const { db } = await getClient();
+  // Order by updatedAt — same composite index used by the main app's Lista
+  // tab (archived ASC, updatedAt DESC). createdAt isn't indexed for prospects
+  // and would fail with failed-precondition.
   const snap = await getDocs(
     query(
       collection(db, 'prospects'),
       where('archived', '==', false),
-      orderBy('createdAt', 'desc'),
+      orderBy('updatedAt', 'desc'),
       limit(n),
     ),
   );

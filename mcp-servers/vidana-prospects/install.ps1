@@ -226,10 +226,19 @@ try {
 Write-Step "Configurando tu cuenta de Vidana"
 
 Write-Host "  Email de Vidana: andres@vidana.com.mx"
-$password = Read-Host -AsSecureString "  Password de Vidana (la misma que usas en vidana.com.mx)"
-$bstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($password)
-$plainPassword = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)
-[System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+
+# Allow the caller to pre-set the password as an env var ($env:VIDANA_PROSPECT_PASSWORD)
+# before invoking the script. Useful when the interactive Read-Host has been
+# fighting with the user (typo-prone, no echo, etc.). If unset, we prompt.
+if ($env:VIDANA_PROSPECT_PASSWORD -and $env:VIDANA_PROSPECT_PASSWORD.Length -gt 0) {
+  Write-Host "  (Usando el password de la variable de entorno VIDANA_PROSPECT_PASSWORD.)" -ForegroundColor DarkGray
+  $plainPassword = $env:VIDANA_PROSPECT_PASSWORD
+} else {
+  $password = Read-Host -AsSecureString "  Password de Vidana (la misma que usas en vidana.com.mx)"
+  $bstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($password)
+  $plainPassword = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)
+  [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+}
 
 if ([string]::IsNullOrWhiteSpace($plainPassword)) {
   Write-Fail "Password vacío. Vuelve a correr el instalador."
