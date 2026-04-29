@@ -1,6 +1,6 @@
 'use client';
 
-import { Sparkles, Zap } from 'lucide-react';
+import { Sparkles, Zap, Star, UtensilsCrossed, Swords } from 'lucide-react';
 import { differenceInCalendarDays, parseISO } from 'date-fns';
 import type { Prospect } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -47,6 +47,13 @@ export function ProspectIdentity({ prospect, variant = 'card', className }: Pros
   const showChip = daysSinceLastActivity !== null && daysSinceLastActivity >= 7;
   const isVeryStale = daysSinceLastActivity !== null && daysSinceLastActivity >= 14;
 
+  // Sales-strategy chips. Only render when there's a real signal — keeps
+  // cards clean for prospects without rich metadata.
+  const showAlta = prospect.priority === 'alta';
+  const showCanteenYes = prospect.hasCanteen === 'yes';
+  const showCompetitor = !!prospect.competitor;
+  const hasAnyChip = showAlta || showCanteenYes || showCompetitor;
+
   return (
     <div className={cn('relative w-full', className)}>
       {isClaudeAdded && (
@@ -58,7 +65,7 @@ export function ProspectIdentity({ prospect, variant = 'card', className }: Pros
       <div className="flex items-center justify-between gap-2 pr-4">
         <h3
           className={cn(
-            'truncate font-semibold',
+            'truncate font-semibold min-w-0 flex-1',
             variant === 'header' ? 'text-base' : 'text-[13px] leading-snug',
           )}
           title={prospect.companyName}
@@ -79,9 +86,42 @@ export function ProspectIdentity({ prospect, variant = 'card', className }: Pros
           </span>
         )}
       </div>
-      {subline && (
-        <p className="truncate text-[11px] text-muted-foreground leading-tight">{subline}</p>
-      )}
+      <div className="flex items-center justify-between gap-2 pr-4">
+        {subline && (
+          <p className="truncate text-[11px] text-muted-foreground leading-tight min-w-0 flex-1">{subline}</p>
+        )}
+        {hasAnyChip && variant === 'card' && (
+          <span className="inline-flex items-center gap-1 shrink-0">
+            {showAlta && (
+              <span
+                className="inline-flex items-center justify-center h-3.5 w-3.5 rounded-full bg-amber-100 text-amber-700 ring-1 ring-amber-200/60"
+                title="Prioridad alta"
+                aria-label="Prioridad alta"
+              >
+                <Star className="h-2 w-2 fill-current" />
+              </span>
+            )}
+            {showCanteenYes && (
+              <span
+                className="inline-flex items-center justify-center h-3.5 w-3.5 rounded-full bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/60"
+                title="Comedor confirmado en sitio"
+                aria-label="Comedor confirmado en sitio"
+              >
+                <UtensilsCrossed className="h-2 w-2" />
+              </span>
+            )}
+            {showCompetitor && (
+              <span
+                className="inline-flex items-center justify-center h-3.5 w-3.5 rounded-full bg-zinc-100 text-zinc-600 ring-1 ring-zinc-200/60"
+                title={`Competidor probable: ${prospect.competitor}`}
+                aria-label={`Competidor probable: ${prospect.competitor}`}
+              >
+                <Swords className="h-2 w-2" />
+              </span>
+            )}
+          </span>
+        )}
+      </div>
     </div>
   );
 }

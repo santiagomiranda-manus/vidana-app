@@ -1,16 +1,22 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import { collection, query, where, orderBy } from 'firebase/firestore';
-import { Search, Users, Plus } from 'lucide-react';
+import { collection, query, where, orderBy, doc, updateDoc } from 'firebase/firestore';
+import { Search, Users, Plus, Archive, Loader2 } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useFirebase, useCollection, useMemoFirebase } from '@/firebase';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
+import { useToast } from '@/hooks/use-toast';
 import type { Prospect } from '@/lib/types';
 import { ProspectIdentity } from './ProspectIdentity';
 import { stageLabel, stageBadgeClasses } from './stage-styles';
@@ -23,7 +29,11 @@ interface ProspectListaTabProps {
 
 export function ProspectListaTab({ onOpenProspect, onAddProspect }: ProspectListaTabProps) {
   const [search, setSearch] = useState('');
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [archiveConfirmOpen, setArchiveConfirmOpen] = useState(false);
+  const [archiving, setArchiving] = useState(false);
   const { firestore } = useFirebase();
+  const { toast } = useToast();
 
   const prospectsQuery = useMemoFirebase(
     () => firestore
@@ -70,6 +80,58 @@ export function ProspectListaTab({ onOpenProspect, onAddProspect }: ProspectList
     return <EmptyState onAdd={onAddProspect} />;
   }
 
+  const toggleSelect = (id: string) => {
+    setSelected(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
+  const toggleAllVisible = () => {
+    const allIds = filtered.map(p => p.id).filter(Boolean) as string[];
+    const allSelected = allIds.every(id => selected.has(id));
+    setSelected(prev => {
+      const next = new Set(prev);
+      if (allSelected) {
+        allIds.forEach(id => next.delete(id));
+      } else {
+        allIds.forEach(id => next.add(id));
+      }
+      return next;
+    });
+  };
+  const allVisibleSelected = filtered.length > 0 && filtered.every(p => p.id && selected.has(p.id));
+  const someVisibleSelected = filtered.some(p => p.id && selected.has(p.id));
+
+  const handleBulkArchive = async () => {
+    if (!firestore) return;
+    setArchiving(true);
+    let ok = 0, fail = 0;
+    for (const id of selected) {
+      try {
+        await updateDoc(doc(firestore, 'prospects', id), {
+          archived: true,
+          updatedAt: new Date().toISOString(),
+        });
+        ok++;
+      } catch {
+        fail++;
+      }
+    }
+    setArchiving(false);
+    setSelected(new Set());
+    setArchiveConfirmOpen(false);
+    if (fail > 0) {
+      toast({
+        variant: 'destructive',
+        title: `Archivados ${ok}, ${fail} fallaron`,
+        description: 'Algunos prospectos no se pudieron archivar. Recarga la página y reintenta.',
+      });
+    } else {
+      toast({ title: `${ok} prospecto${ok === 1 ? '' : 's'} archivado${ok === 1 ? '' : 's'}` });
+    }
+  };
+
   return (
     <div className="space-y-3">
       <div className="relative">
@@ -82,6 +144,29 @@ export function ProspectListaTab({ onOpenProspect, onAddProspect }: ProspectList
         />
       </div>
 
+      {selected.size > 0 && (
+        <div className="rounded-md border bg-muted/30 px-3 py-2 flex items-center justify-between gap-3">
+          <span className="text-sm">
+            <span className="font-medium">{selected.size}</span> seleccionado{selected.size === 1 ? '' : 's'}
+            <button
+              onClick={() => setSelected(new Set())}
+              className="ml-3 text-xs text-muted-foreground hover:text-foreground hover:underline"
+            >
+              Limpiar
+            </button>
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setArchiveConfirmOpen(true)}
+            className="text-destructive hover:text-destructive"
+          >
+            <Archive className="h-3.5 w-3.5 mr-1.5" />
+            Archivar seleccionados
+          </Button>
+        </div>
+      )}
+
       {filtered.length === 0 ? (
         <p className="text-sm text-muted-foreground text-center py-8">
           Sin resultados para «{search}».{' '}
@@ -92,6 +177,13 @@ export function ProspectListaTab({ onOpenProspect, onAddProspect }: ProspectList
           <Table>
             <TableHeader>
               <TableRow>
+                <TableHead className="w-10">
+                  <Checkbox
+                    checked={allVisibleSelected || (someVisibleSelected && 'indeterminate')}
+                    onCheckedChange={toggleAllVisible}
+                    aria-label="Seleccionar todos los visibles"
+                  />
+                </TableHead>
                 <TableHead>Empresa</TableHead>
                 <TableHead className="hidden md:table-cell">Ubicación</TableHead>
                 <TableHead>Etapa</TableHead>
@@ -99,38 +191,69 @@ export function ProspectListaTab({ onOpenProspect, onAddProspect }: ProspectList
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filtered.map((p) => (
-                <TableRow
-                  key={p.id}
-                  className="cursor-pointer"
-                  onClick={() => p.id && onOpenProspect(p.id)}
-                >
-                  <TableCell className="max-w-[260px]">
-                    <ProspectIdentity prospect={p} />
-                  </TableCell>
-                  <TableCell className="hidden md:table-cell text-xs text-muted-foreground">
-                    {[p.location.city, p.location.state].filter(Boolean).join(', ')}
-                  </TableCell>
-                  <TableCell>
-                    <span className={cn('inline-flex items-center px-1.5 py-0.5 rounded text-[11px]', stageBadgeClasses(p.stage))}>
-                      {stageLabel(p.stage)}
-                    </span>
-                  </TableCell>
-                  <TableCell className="hidden lg:table-cell text-xs text-muted-foreground">
-                    {p.last_activity_at && formatDistanceToNow(new Date(p.last_activity_at), { addSuffix: true, locale: es })}
-                  </TableCell>
-                </TableRow>
-              ))}
+              {filtered.map((p) => {
+                const isSelected = !!p.id && selected.has(p.id);
+                return (
+                  <TableRow
+                    key={p.id}
+                    className={cn('cursor-pointer', isSelected && 'bg-muted/50')}
+                    onClick={(e) => {
+                      // Don't open detail when clicking the checkbox cell
+                      const target = e.target as HTMLElement;
+                      if (target.closest('[data-bulk-checkbox]')) return;
+                      if (p.id) onOpenProspect(p.id);
+                    }}
+                  >
+                    <TableCell data-bulk-checkbox className="w-10" onClick={(e) => e.stopPropagation()}>
+                      <Checkbox
+                        checked={isSelected}
+                        onCheckedChange={() => p.id && toggleSelect(p.id)}
+                        aria-label={`Seleccionar ${p.companyName}`}
+                      />
+                    </TableCell>
+                    <TableCell className="max-w-[260px]">
+                      <ProspectIdentity prospect={p} />
+                    </TableCell>
+                    <TableCell className="hidden md:table-cell text-xs text-muted-foreground">
+                      {[p.location.city, p.location.state].filter(Boolean).join(', ')}
+                    </TableCell>
+                    <TableCell>
+                      <span className={cn('inline-flex items-center px-1.5 py-0.5 rounded text-[11px]', stageBadgeClasses(p.stage))}>
+                        {stageLabel(p.stage)}
+                      </span>
+                    </TableCell>
+                    <TableCell className="hidden lg:table-cell text-xs text-muted-foreground">
+                      {p.last_activity_at && formatDistanceToNow(new Date(p.last_activity_at), { addSuffix: true, locale: es })}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
             </TableBody>
           </Table>
         </div>
       )}
 
-      {prospects.length >= 50 && (
-        <p className="text-xs text-muted-foreground italic text-center">
-          Mostrando los {prospects.length} más recientes. Paginación llegará cuando crezca el volumen.
-        </p>
-      )}
+      <AlertDialog open={archiveConfirmOpen} onOpenChange={setArchiveConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Archivar {selected.size} prospecto{selected.size === 1 ? '' : 's'}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Quedarán fuera de las vistas de Pipeline y Lista. Pueden recuperarse desde Firestore si fue un error, pero no hay UI para des-archivar todavía.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={archiving}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleBulkArchive}
+              disabled={archiving}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {archiving && <Loader2 className="mr-2 h-3 w-3 animate-spin" />}
+              Archivar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

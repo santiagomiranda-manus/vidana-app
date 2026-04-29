@@ -549,6 +549,9 @@ export type ProspectLostReason =
 
 export type ProspectSizeBucket = '<50' | '50-200' | '200-1000' | '1000+';
 
+export type ProspectPriority = 'alta' | 'media' | 'baja';
+export type ProspectCanteen = 'yes' | 'no' | 'unknown';
+
 export interface ProspectContact {
   name: string;
   role?: string;
@@ -599,6 +602,11 @@ export interface Prospect {
   website?: string;
   websiteNormalized?: string;                   // for dedup (lowercase, www. stripped, trailing / stripped)
   size?: ProspectSizeBucket;
+  // Sales-strategy hints (V2 schema add — backfill imports them from notes
+  // text where present; new entries set them via the modal).
+  priority?: ProspectPriority;          // operator-assigned priority (alta/media/baja)
+  hasCanteen?: ProspectCanteen;         // does the prospect already have an in-house canteen?
+  competitor?: string;                  // free text — known incumbent (Sodexo, Eurest, Aramark, ISS, etc.)
   stage: ProspectStage;
   contacts?: ProspectContact[];
   notes?: string;                               // operator-curated markdown
