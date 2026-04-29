@@ -7,6 +7,7 @@ import { initializeApp } from 'firebase-admin/app';
 import { Resend } from 'resend';
 import { defineSecret } from 'firebase-functions/params';
 import { SignJWT, jwtVerify } from 'jose';
+import { randomUUID } from 'crypto';
 
 initializeApp();
 
@@ -1146,12 +1147,17 @@ export const sendPurchaseOrderEmail = onCall(
       throw new HttpsError('failed-precondition', 'El proveedor no tiene correo configurado.');
     }
 
-    // Sign JWT confirm token (30-day expiry)
+    // Sign JWT confirm token (7-day expiry, nonce-bound — see audit #9).
+    // jti is persisted as confirmNonce on the PO doc; verification requires equality, and
+    // a successful confirm clears the nonce so the same link can't be replayed within TTL.
+    // Re-sending regenerates the nonce, instantly invalidating any prior link.
+    const nonce = randomUUID();
     const secret = new TextEncoder().encode(poConfirmSecret.value());
     const token = await new SignJWT({ poId: purchaseOrderId, cid: companyId })
       .setProtectedHeader({ alg: 'HS256' })
+      .setJti(nonce)
       .setIssuedAt()
-      .setExpirationTime('30d')
+      .setExpirationTime('7d')
       .sign(secret);
     const confirmUrl = `https://vidana.com.mx/po-confirm/${token}`;
 
@@ -1188,6 +1194,7 @@ export const sendPurchaseOrderEmail = onCall(
       sentAt: new Date().toISOString(),
       sentTo: supplier.email,
       confirmToken: token,
+      confirmNonce: nonce,
     });
 
     return { success: true };
@@ -1222,7 +1229,8 @@ export const confirmPurchaseOrder = onRequest(
       const { payload } = await jwtVerify(token, secret);
       const poId = payload.poId as string;
       const cid = payload.cid as string;
-      if (!poId || !cid) throw new Error('bad payload');
+      const jti = payload.jti as string | undefined;
+      if (!poId || !cid || !jti) throw new Error('bad payload');
 
       const db = getFirestore();
       const ref = db.doc(`companies/${cid}/purchaseOrders/${poId}`);
@@ -1240,7 +1248,16 @@ export const confirmPurchaseOrder = onRequest(
         res.status(409).json({ ok: false, reason: `PO status is ${po.status}` });
         return;
       }
-      await ref.update({ status: 'confirmed', confirmedAt: new Date().toISOString() });
+      // Nonce binding (audit #9): require token jti to match the live nonce on the
+      // PO doc. Mismatch = stale or revoked link, treat like a bad signature.
+      if (!po.confirmNonce || po.confirmNonce !== jti) {
+        throw new Error('nonce mismatch');
+      }
+      await ref.update({
+        status: 'confirmed',
+        confirmedAt: new Date().toISOString(),
+        confirmNonce: FieldValue.delete(),
+      });
       res.json({ ok: true });
     } catch (e) {
       console.error('[confirmPurchaseOrder]', e);
