@@ -146,6 +146,21 @@ The email trigger function (`onPurchaseRequestWrite`) reads approvers from the c
 - Survey responses validated: surveyId match, required fields, max 50 answers, 10KB size limit
 - Contact form rate limited by IP (5/hr) + email (3/hr)
 
+### xlsx — write-only in production
+
+`xlsx` (SheetJS) ships with two known CVEs (prototype-pollution + ReDoS) that
+both require parsing attacker-controlled spreadsheets. Vidana never does that:
+
+- **Allowed:** `XLSX.utils.*` + `XLSX.write` for generation from in-app data.
+  Used in `src/lib/billing-generators.ts` and `src/lib/costos-export.ts`,
+  both lazy-loaded via dynamic import to keep xlsx out of the initial bundle.
+- **Allowed in offline scripts only:** `XLSX.readFile` in `scripts/ingest/*.ts`
+  (Santiago's local price-list ingest from `~/Documents/Vidana/Precios Proveedores/`).
+  Never run in production, never against user input.
+- **Forbidden in `src/`:** any `XLSX.read*` call. If a feature ever needs to
+  parse a user-uploaded `.xlsx` (e.g., bulk staff import), swap to `exceljs`
+  for that path — don't wire xlsx parsing into the request flow.
+
 ### App Check rollout
 
 App Check init is wired in `src/firebase/index.ts` and gated on
