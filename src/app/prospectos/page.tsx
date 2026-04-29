@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { collection, doc, query, where } from 'firebase/firestore';
-import { Loader2, Plus, Sparkles } from 'lucide-react';
+import { Loader2, Plus } from 'lucide-react';
 import { useFirebase, useUser, useDoc, useMemoFirebase, useCollection } from '@/firebase';
 import { useUserProfile } from '@/context/user-profile-context';
 import { AppShell, PageHeader } from '@/components/layout';
@@ -17,6 +17,7 @@ import { ProspectDetailSheet } from './components/ProspectDetailSheet';
 import { AddProspectModal } from './components/AddProspectModal';
 import { MarcarGanadoDialog } from './components/MarcarGanadoDialog';
 import { MarcarPerdidoSheet } from './components/MarcarPerdidoSheet';
+import { PlantillasTab } from './components/PlantillasTab';
 
 export default function ProspectosPage() {
   const router = useRouter();
@@ -110,10 +111,7 @@ export default function ProspectosPage() {
         <TabsList>
           <TabsTrigger value="pipeline">Pipeline</TabsTrigger>
           <TabsTrigger value="lista">Lista</TabsTrigger>
-          <TabsTrigger value="plantillas" disabled className="opacity-60">
-            Plantillas
-            <span className="ml-1.5 text-[9px] uppercase tracking-wider text-muted-foreground/70">próximo</span>
-          </TabsTrigger>
+          <TabsTrigger value="plantillas">Plantillas</TabsTrigger>
         </TabsList>
 
         <TabsContent value="pipeline" className="mt-3">
@@ -131,11 +129,7 @@ export default function ProspectosPage() {
         </TabsContent>
 
         <TabsContent value="plantillas" className="mt-3">
-          <div className="rounded-md border bg-muted/20 p-6 text-center">
-            <Sparkles className="h-8 w-8 mx-auto mb-2 text-muted-foreground" />
-            <p className="text-sm font-medium">Plantillas de correo</p>
-            <p className="text-xs text-muted-foreground mt-1">Llegan en la siguiente fase. Compón en Gmail por ahora.</p>
-          </div>
+          <PlantillasTab />
         </TabsContent>
       </Tabs>
 

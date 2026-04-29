@@ -18,6 +18,7 @@ import { ProspectIdentity } from './ProspectIdentity';
 import { StagePopover } from './StagePopover';
 import { QuickAddActivity } from './QuickAddActivity';
 import { ActivityTimeline } from './ActivityTimeline';
+import { ProspectCorreosTab } from './ProspectCorreosTab';
 
 interface ProspectDetailSheetProps {
   prospect: Prospect | null;
@@ -124,6 +125,7 @@ export function ProspectDetailSheet({
           <TabsList className="mx-6 mt-4 self-start">
             <TabsTrigger value="resumen">Resumen</TabsTrigger>
             <TabsTrigger value="actividad">Actividad</TabsTrigger>
+            <TabsTrigger value="correos">Correos</TabsTrigger>
             {hasResearch && <TabsTrigger value="research">AI Research</TabsTrigger>}
           </TabsList>
 
@@ -141,6 +143,10 @@ export function ProspectDetailSheet({
           <TabsContent value="actividad" className="flex-1 overflow-y-auto px-6 py-4 space-y-4 m-0">
             <QuickAddActivity prospect={prospect} />
             <ActivityTimeline prospectId={prospect.id!} />
+          </TabsContent>
+
+          <TabsContent value="correos" className="flex-1 overflow-y-auto px-6 py-4 m-0">
+            <ProspectCorreosTab prospect={prospect} />
           </TabsContent>
 
           {hasResearch && (
