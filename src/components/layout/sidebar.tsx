@@ -16,7 +16,7 @@ import {
   ClipboardList, ShoppingCart, ChefHat,
   Package, BookOpen, Settings,
   BarChart2, TrendingDown, Receipt, TrendingUp,
-  SmilePlus, Users, FileCheck, Truck,
+  SmilePlus, Users, FileCheck, Truck, Target,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -56,6 +56,13 @@ const NAV_GROUPS: NavGroup[] = [
     minRole: 'admin',
     items: [
       { href: '/satisfaccion/encuestas', label: 'Encuestas', icon: SmilePlus },
+    ],
+  },
+  {
+    label: 'Ventas',
+    minRole: 'admin',
+    items: [
+      { href: '/prospectos', label: 'Prospectos', icon: Target },
     ],
   },
 ];
