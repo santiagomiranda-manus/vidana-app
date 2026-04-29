@@ -17,7 +17,11 @@
 #
 # Idempotent — safe to re-run for updates.
 
-$ErrorActionPreference = 'Stop'
+# DON'T use 'Stop' here — Windows PowerShell 5.1 treats stderr from native
+# commands (git clone, npm install, etc.) as terminating errors when Stop
+# is set, which breaks the install on otherwise-successful clones. We
+# check $LASTEXITCODE manually for each native command instead.
+$ErrorActionPreference = 'Continue'
 
 # Force UTF-8 output so accented characters render in legacy Windows
 # PowerShell consoles (5.1 still defaults to cp1252). Best-effort — older
@@ -124,30 +128,36 @@ if (-not $gitOk) {
 Write-Step "Descargando el repo de Vidana"
 
 $repoDir = Join-Path $HOME "vidana-app"
-if (Test-Path $repoDir) {
+$mcpDir  = Join-Path $repoDir "mcp-servers\vidana-prospects"
+
+# Decide: full clone, pull, or nuke-and-reclone. A previous failed run can
+# leave $repoDir half-populated (no .git, missing mcp-servers/, etc.) — we
+# detect that and start fresh rather than git-pull on a broken tree.
+$gitDir         = Join-Path $repoDir ".git"
+$repoLooksWhole = (Test-Path $gitDir) -and (Test-Path $mcpDir)
+
+if ($repoLooksWhole) {
   Write-Host "  Ya existe en $repoDir - actualizando con git pull..."
   Push-Location $repoDir
-  try {
-    git pull --ff-only 2>&1 | Out-Null
+  git pull --ff-only 2>&1 | Out-Null
+  if ($LASTEXITCODE -eq 0) {
     Write-Ok "Repo actualizado"
-  } catch {
-    Write-Warn "git pull falló (posiblemente cambios locales). Continuando con la versión actual."
+  } else {
+    Write-Warn "git pull falló (cambios locales o offline). Continuando con la versión actual."
   }
   Pop-Location
 } else {
+  if (Test-Path $repoDir) {
+    Write-Warn "Encontré $repoDir incompleto (intento previo). Borrando y volviendo a clonar..."
+    Remove-Item $repoDir -Recurse -Force -ErrorAction SilentlyContinue
+  }
   Write-Host "  Clonando en $repoDir..."
   git clone --depth=1 https://github.com/santiagomirandac97/vidana-app.git $repoDir 2>&1 | Out-Null
-  if (-not (Test-Path $repoDir)) {
+  if ($LASTEXITCODE -ne 0 -or -not (Test-Path $mcpDir)) {
     Write-Fail "Falló el clone. ¿Conexión a internet? ¿GitHub bloqueado por firewall corporativo?"
     exit 1
   }
   Write-Ok "Repo clonado"
-}
-
-$mcpDir = Join-Path $repoDir "mcp-servers\vidana-prospects"
-if (-not (Test-Path $mcpDir)) {
-  Write-Fail "No encontré $mcpDir. Algo raro con el repo."
-  exit 1
 }
 
 # ─── 4. Install npm deps + build ────────────────────────────────────────
