@@ -148,7 +148,7 @@ export function ApproverView({
                 {pr.comments && pr.comments.length > 0 && (
                   <div className="px-4 py-2 border-b bg-muted/20">
                     <p className="text-xs text-muted-foreground italic">
-                      💬 {pr.comments[pr.comments.length - 1].name}: "{pr.comments[pr.comments.length - 1].text}"
+                      💬 {pr.comments[pr.comments.length - 1].name}: &ldquo;{pr.comments[pr.comments.length - 1].text}&rdquo;
                     </p>
                   </div>
                 )}

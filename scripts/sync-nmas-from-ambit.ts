@@ -136,7 +136,8 @@ async function main() {
   const currentItems = itemsSnap.docs.map(d => ({ id: d.id, ref: d.ref, ...(d.data() as any) }));
   console.log(`   Found ${currentItems.length} existing menuItems\n`);
 
-  let toCreate = 0, toUpdate = 0, toDeactivate = 0, unchanged = 0;
+  let toCreate = 0, toUpdate = 0, unchanged = 0;
+  const toDeactivate = 0;
   const batch = db.batch();
 
   // Track which Ambit items found a match in Vidana

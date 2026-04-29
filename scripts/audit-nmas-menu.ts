@@ -110,9 +110,9 @@ async function main() {
   const byNorm = new Map(items.map(i => [norm(i.name), i]));
   console.log(`Firestore: ${items.length} items\n`);
 
-  let missing: string[] = [];
-  let priceMismatch: string[] = [];
-  let modGap: string[] = [];
+  const missing: string[] = [];
+  const priceMismatch: string[] = [];
+  const modGap: string[] = [];
 
   for (const a of AMBIT) {
     const f = byNorm.get(norm(a.name));
