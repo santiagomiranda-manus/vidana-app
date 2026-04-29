@@ -51,10 +51,44 @@ function Write-Fail($msg) {
   Write-Host "  [X]  $msg" -ForegroundColor Red
 }
 
+# ── Logging ──────────────────────────────────────────────────────────────
+# Mirror everything we print into a log file under %TEMP%, so when something
+# fails (especially in `iex` mode where exit 1 closes the host) the user
+# can attach the log when reporting the issue. Use Start-Transcript when
+# available; fall back to manual tee for restricted hosts.
+$logFile = Join-Path $env:TEMP ("vidana-mcp-install-" + (Get-Date -Format 'yyyyMMdd-HHmmss') + ".log")
+$transcriptStarted = $false
+try {
+  Start-Transcript -Path $logFile -Force | Out-Null
+  $transcriptStarted = $true
+} catch {
+  # Some hosts (ISE, restricted policies) refuse Start-Transcript. Continue
+  # without — we'll still print the error message to the screen.
+}
+
+# ── Fail handling ────────────────────────────────────────────────────────
+# Wrap the whole install in a function + try/catch. We use `throw` (caught
+# below) instead of `exit 1` because exit terminates the host when run
+# under `iex`, which closes the user's PowerShell window before they can
+# read the error. Logging + a Read-Host pause give them a chance to see
+# what went wrong even if the window WOULD auto-close.
+function Stop-InstallWithError($msg) {
+  Write-Fail $msg
+  throw $msg
+}
+
 Write-Host ""
 Write-Host "===================================================" -ForegroundColor Magenta
 Write-Host " Vidana Prospects MCP - Instalador para Claude Desktop" -ForegroundColor Magenta
 Write-Host "===================================================" -ForegroundColor Magenta
+Write-Host "Log de esta sesion: $logFile" -ForegroundColor DarkGray
+
+# Everything below runs inside this try block so any `throw` lands in the
+# catch at the bottom. That gives us a chance to:
+#   - print a clear "lee el log en X" banner
+#   - pause with Read-Host so the window doesn't auto-close under iex
+$installSucceeded = $false
+try {
 
 # ─── 1. Verify / install Node.js ────────────────────────────────────────
 
@@ -84,12 +118,12 @@ if (-not $nodeOk) {
     $nodeVersion = & node --version 2>$null
     if (-not $nodeVersion) {
       Write-Fail "winget instaló Node pero no lo encuentro en PATH. CIERRA esta ventana de PowerShell, abre una NUEVA, y vuelve a correr el instalador."
-      exit 1
+      throw "fatal error"
     }
     Write-Ok "Node.js $nodeVersion instalado"
   } else {
     Write-Fail "No tengo winget. Instala Node.js LTS manualmente desde https://nodejs.org y vuelve a correr este script."
-    exit 1
+    throw "fatal error"
   }
 }
 
@@ -114,12 +148,12 @@ if (-not $gitOk) {
     $env:Path = [System.Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [System.Environment]::GetEnvironmentVariable('Path','User')
     if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
       Write-Fail "winget instaló Git pero no lo encuentro en PATH. CIERRA esta ventana de PowerShell, abre una NUEVA, y vuelve a correr el instalador."
-      exit 1
+      throw "fatal error"
     }
     Write-Ok "Git instalado"
   } else {
     Write-Fail "No tengo winget. Instala Git desde https://git-scm.com/download/win y vuelve a correr este script."
-    exit 1
+    throw "fatal error"
   }
 }
 
@@ -155,7 +189,7 @@ if ($repoLooksWhole) {
   git clone --depth=1 https://github.com/santiagomirandac97/vidana-app.git $repoDir 2>&1 | Out-Null
   if ($LASTEXITCODE -ne 0 -or -not (Test-Path $mcpDir)) {
     Write-Fail "Falló el clone. ¿Conexión a internet? ¿GitHub bloqueado por firewall corporativo?"
-    exit 1
+    throw "fatal error"
   }
   Write-Ok "Repo clonado"
 }
@@ -170,17 +204,17 @@ try {
   & npm install --no-audit --no-fund --silent 2>&1 | Out-Null
   if ($LASTEXITCODE -ne 0) {
     Write-Fail "npm install falló. Reintenta el script en una ventana nueva de PowerShell."
-    exit 1
+    throw "fatal error"
   }
   Write-Host "  npm run build..."
   & npm run build --silent 2>&1 | Out-Null
   if ($LASTEXITCODE -ne 0) {
     Write-Fail "npm run build falló."
-    exit 1
+    throw "fatal error"
   }
   if (-not (Test-Path (Join-Path $mcpDir "dist\index.js"))) {
     Write-Fail "El build no produjo dist\index.js."
-    exit 1
+    throw "fatal error"
   }
   Write-Ok "MCP server compilado"
 } finally {
@@ -199,7 +233,7 @@ $plainPassword = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr
 
 if ([string]::IsNullOrWhiteSpace($plainPassword)) {
   Write-Fail "Password vacío. Vuelve a correr el instalador."
-  exit 1
+  throw "fatal error"
 }
 
 Write-Step "Verificando que tu password funcione (smoke test)"
@@ -217,7 +251,7 @@ try {
     Write-Host "Posibles causas:" -ForegroundColor Yellow
     Write-Host "  • Password incorrecto — pruébalo en https://vidana.com.mx primero" -ForegroundColor Yellow
     Write-Host "  • Tu cuenta perdió permiso de admin — avísale a Santiago" -ForegroundColor Yellow
-    exit 1
+    throw "fatal error"
   }
   Write-Ok "Auth + lectura de prospects funcionan"
 } finally {
@@ -286,7 +320,7 @@ $skillSource = Join-Path $mcpDir "skill\SKILL.md"
 
 if (-not (Test-Path $skillSource)) {
   Write-Fail "No encontré $skillSource. ¿Pull falló?"
-  exit 1
+  throw "fatal error"
 }
 
 New-Item -ItemType Directory -Force -Path $skillTargetDir | Out-Null
@@ -317,3 +351,35 @@ Write-Host '  > "Agrega Bimbo Planta Lerma al CRM"'
 Write-Host ""
 Write-Host "Si necesitas actualizar más adelante, vuelve a correr el mismo comando que usaste para instalar." -ForegroundColor DarkGray
 Write-Host ""
+
+  $installSucceeded = $true
+} catch {
+  Write-Host ""
+  Write-Host "===================================================" -ForegroundColor Red
+  Write-Host " [X] El instalador no pudo terminar." -ForegroundColor Red
+  Write-Host "===================================================" -ForegroundColor Red
+  Write-Host ""
+  Write-Host "Error: $($_.Exception.Message)" -ForegroundColor Red
+  Write-Host ""
+  Write-Host "El log completo esta en:" -ForegroundColor Yellow
+  Write-Host "  $logFile" -ForegroundColor Yellow
+  Write-Host ""
+  Write-Host "Mandale ese archivo a Santiago para que pueda diagnosticarlo." -ForegroundColor DarkGray
+  Write-Host ""
+} finally {
+  if ($transcriptStarted) {
+    try { Stop-Transcript | Out-Null } catch {}
+  }
+  # Pause before returning so the window doesn't disappear under `iex`.
+  # When run as a saved .ps1 file this is harmless; when piped from iwr it
+  # gives the user time to read the result.
+  Write-Host ""
+  if ($Host.Name -eq 'ConsoleHost') {
+    Read-Host "Presiona Enter para cerrar esta ventana"
+  }
+}
+
+# Caller-friendly exit code (without using `exit` which would close iex hosts):
+if (-not $installSucceeded) {
+  Write-Error "Instalacion incompleta. Vuelve a correr el comando despues de revisar el log." -ErrorAction Continue
+}
