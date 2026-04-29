@@ -1,6 +1,6 @@
-# CRM Prospect Pipeline — Plan (v3)
+# CRM Prospect Pipeline — Plan (v4)
 
-**Status:** revised after Eng + Design subagent reviews (2026-04-29). Ready for implementation pending final approval.
+**Status:** approved scope. Drag-and-drop dropped per user (2026-04-29). Ready for implementation.
 **Author:** Santiago + Claude
 **Branch:** main
 
@@ -9,6 +9,7 @@
 - **v1 (2026-04-29):** original draft with `sendProspectEmail` Cloud Function via Resend.
 - **v2 (2026-04-29):** removed email send. CEO/Codex review flagged real deliverability risk to existing transactional mail and Mexican LFPDPPP exposure — both moot once we don't programmatically send sales emails. Email becomes a copy-paste template library + manual outreach log. Folded in dedup + closed-won linking findings.
 - **v3 (2026-04-29):** Eng + Design subagent reviews. Major simplifications: 5 active columns + closed tray (not 7-column kanban), button-first stage change with drag as Phase 2 polish, discriminated-union activity types, `last_activity_at` denormalization, transaction-based stage writes for concurrent-edit safety, refined card hierarchy, funnel-temperature palette.
+- **v4 (2026-04-29):** drag-and-drop dropped entirely. Stage changes via `[Stage ▾]` Popover only. No `@dnd-kit/core` dependency. Phase 2 (DnD polish) eliminated; total phases 5 → 4.
 
 ## Goal
 
@@ -160,14 +161,11 @@ color alone for state (a11y / color-blindness).
      ("Ganados (12)" / "Perdidos (8)"). Expanding shows a horizontal mini-list
      (NOT a kanban column). Closed states are history, not part of the active
      funnel.
-   - **Stage change is button-first.** Each card has a `[Stage ▾]` `Popover`
-     with the 5 active stages as a radio list, plus separated "Marcar como
-     ganado" / "Marcar como perdido" actions that open the closing flows.
-   - **Drag is Phase 2 polish, secondary.** Hover shows a 6px gripper on the
-     left edge; drag is restricted to active-stage transitions only. Drag
-     into the closed tray is disabled (tooltip: "Usa el menú del prospecto
-     para cerrar"). With drag as secondary, **Phase 1 can ship without
-     `@dnd-kit/core`** — Lista + Popover stage-change is a complete UX.
+   - **Stage change is the `[Stage ▾]` `Popover` only.** Each card has the
+     control with the 5 active stages as a radio list, plus separated
+     "Marcar como ganado" / "Marcar como perdido" actions that open the
+     closing flows. **No drag-and-drop** — the visual layout is the value;
+     stage changes are deliberate clicks.
 
 2. **Lista** (default on mobile <768px) — table view
    - Columns: company, location, stage, last contact, next action, source
@@ -462,9 +460,7 @@ All lead with `archived ASC` so the always-applied `where('archived','==',false)
   subcollections lazy-load on detail-sheet open.
 - Lista: cursor-paginated 50/page.
 - Pipeline: caps at 50 active per column; closed tray loads on demand.
-- `@dnd-kit/core` (Phase 2 only) dynamically imported, Pipeline tab only.
-  Verified post-build with `@next/bundle-analyzer` to confirm it doesn't
-  leak into initial chunks.
+- No `@dnd-kit/core` dependency. Stage changes are click-driven.
 - Email templates fetched once and cached per session.
 - `last_activity_at` denorm avoids subcollection N+1 on kanban paint.
 
@@ -473,19 +469,20 @@ All lead with `archived ASC` so the always-applied `where('archived','==',false)
 - `/prospectos` TTI on 4G simulated: <2.5s
 - Stage change via `[Stage ▾]` Popover: optimistic UI + transaction commit
   <500ms (subtle toast on conflict)
-- Bundle delta from this feature on initial load: <30 KB gzipped
-  (DnD lib lazy in Phase 2, doesn't count)
+- Bundle delta from this feature on initial load: <20 KB gzipped (no DnD lib)
 
 ## Implementation phases
 
-### Phase 1 — data model + Lista CRUD + activity log + dedup (CC: ~0.5 day)
+### Phase 1 — data model + Lista + Pipeline visual + activity log + dedup (CC: ~0.75 day)
 
 - Types in `src/lib/types.ts` (Prospect, EmailTemplate, ActivityEntry as
   discriminated union)
 - `src/lib/prospect-dedup.ts` shared module (normalize + Levenshtein top-N)
 - Firestore rules + composite indexes (5 of them — declared upfront so no
   silent-empty bugs later)
-- `/prospectos` route shell with Lista view (simplest first)
+- `/prospectos` route shell with **both** Lista view AND Pipeline view
+  (5 active columns + collapsed closed tray, visual layout only — same
+  `[Stage ▾]` Popover stage-change as Lista, no drag)
 - Add prospect modal with fuzzy dedup
 - Prospect detail sheet (Resumen + Actividad tabs)
 - Activity log entry on create + `last_activity_at` denorm
@@ -496,9 +493,6 @@ All lead with `archived ASC` so the always-applied `where('archived','==',false)
 - Empty + loading states matching the `/order` pattern
 - Dev-mode init-sensitivity probe
 
-**Phase 1 ships a complete UX without `@dnd-kit/core`.** If we never
-ship Phase 2, the feature still works.
-
 **Acceptance:**
 - Add a prospect with location in <60s
 - Fuzzy dedup catches "Soriana SA de CV" near "Soriana"
@@ -506,22 +500,9 @@ ship Phase 2, the feature still works.
 - Concurrent stage change (two tabs) → losing tab gets toast + refetch, no silent overwrite
 - Mark as ganado → linked tenant doc selected/created, `linkedCompanyId` set
 - Mark as perdido → reason picker enforced
+- Pipeline tab renders 5 columns + closed tray; click card → detail sheet
 
-### Phase 2 — Kanban view + drag-drop polish (CC: ~0.5 day)
-
-- Pipeline tab with **5 active columns + collapsed closed tray**
-- `@dnd-kit/core` install + dynamic import (verify bundle delta with
-  bundle-analyzer)
-- Drag handle on card left edge (visible on hover)
-- Drag restricted to active stages only; drag into closed tray disabled
-- Drop → `runTransaction` with `updatedAt` check (same pattern as Popover)
-
-**Acceptance:**
-- Drag works on all 5 active columns
-- Drag into closed tray is blocked with tooltip
-- `@dnd-kit/core` does NOT appear in initial bundle (build analyzer proof)
-
-### Phase 3 — Plantillas library + compose flow (CC: ~0.5 day)
+### Phase 2 — Plantillas library + compose flow (CC: ~0.5 day)
 
 - `emailTemplates` collection + Plantillas tab CRUD
 - Compose flow inside detail sheet (not a new modal)
@@ -533,7 +514,7 @@ ship Phase 2, the feature still works.
 - Compose template → render with prospect data → copy → toast appears
 - Toast "Marqué como enviado" upgrades the activity in place
 
-### Phase 4 — AI research script (CC: ~0.5 day)
+### Phase 3 — AI research script (CC: ~0.5 day)
 
 - `scripts/research-prospect.ts` with WebFetch/WebSearch + Admin SDK
 - Imports shared dedup module (with admin-SDK fetcher)
@@ -546,7 +527,7 @@ ship Phase 2, the feature still works.
 - Re-run with `--update <id>` → only `research` field changes
 - Script-level dedup catches duplicates across runs
 
-### Phase 5 — dashboard widget + polish + tests (CC: ~0.5 day)
+### Phase 4 — dashboard widget + polish + tests (CC: ~0.5 day)
 
 - "Próximas acciones" widget on `/selection`
 - Mobile-responsive: Lista default <768px; Pipeline becomes Tabs-per-stage
@@ -566,7 +547,7 @@ ship Phase 2, the feature still works.
 - Lint + typecheck + build clean
 - iOS Capacitor wrapper still loads /prospectos correctly
 
-**Total: ~2.5 CC days.**
+**Total: ~2.25 CC days.**
 
 ## Mobile
 
@@ -582,7 +563,6 @@ ship Phase 2, the feature still works.
 - [ ] Add a prospect manually with all required fields (incl. location) in <60s
 - [ ] Fuzzy dedup surfaces top-3 Levenshtein-similar matches + exact-website match
 - [ ] `[Stage ▾]` Popover changes stage with transaction guard; conflicts surface as toast
-- [ ] Drag-drop (Phase 2) works on active stages only; closed tray disabled with tooltip
 - [ ] Mark-as-ganado prompts to link to `companies/{id}` (existing or new)
 - [ ] Mark-as-perdido enforces required `lostReason` enum
 - [ ] Compose-from-template renders placeholders, copies to clipboard, toast lets operator confirm sent
@@ -592,6 +572,6 @@ ship Phase 2, the feature still works.
 - [ ] Dashboard widget shows ≤5 prospects with overdue / stale signals; row click deep-links to detail sheet
 - [ ] Firestore rules unit tests pass for admin / coo / finanzas / ceo / accionista / customer / operations / unauth
 - [ ] No regressions to existing tenant data flows (separate collection)
-- [ ] App Hosting build passes (lint clean, types clean, bundle delta <30 KB initial)
+- [ ] App Hosting build passes (lint clean, types clean, bundle delta <20 KB initial)
 - [ ] `/prospectos` TTI <2.5s on 4G simulated
 - [ ] Mobile: Lista default <768px; Pipeline Tabs-per-stage works at 320px
