@@ -4,6 +4,7 @@ import { Sparkles, Zap, Star, UtensilsCrossed, Swords } from 'lucide-react';
 import { differenceInCalendarDays, parseISO } from 'date-fns';
 import type { Prospect } from '@/lib/types';
 import { cn } from '@/lib/utils';
+import { isProspectStale } from './prospect-ui-helpers';
 
 interface ProspectIdentityProps {
   prospect: Prospect;
@@ -54,8 +55,14 @@ export function ProspectIdentity({ prospect, variant = 'card', className }: Pros
   const showCompetitor = !!prospect.competitor;
   const hasAnyChip = showAlta || showCanteenYes || showCompetitor;
 
+  // V2: stale-ring — subtle amber ring when ≥30 days in current active stage.
+  // Differs from the day-count chip above (which tracks last_activity_at):
+  // this is the "stuck in stage" signal, regardless of whether someone
+  // logged a note recently.
+  const stale = isProspectStale(prospect);
+
   return (
-    <div className={cn('relative w-full', className)}>
+    <div className={cn('relative w-full', stale && 'rounded-md ring-1 ring-amber-300/60 ring-offset-1', className)}>
       {isClaudeAdded && (
         <Sparkles
           className="absolute right-0 top-0 h-3 w-3 text-violet-500/70"

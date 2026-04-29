@@ -52,6 +52,7 @@ export function MarcarPerdidoSheet({ prospect, open, onOpenChange }: MarcarPerdi
         });
         const updates: Record<string, any> = {
           stage: 'closed_lost',
+          stageEnteredAt: now,
           lostReason: reason,
           updatedAt: now,
           last_activity_at: now,

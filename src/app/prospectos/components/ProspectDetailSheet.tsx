@@ -8,10 +8,9 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Archive, Save, Loader2, MapPin, Globe, Briefcase, Sparkles } from 'lucide-react';
-import { useFirebase } from '@/firebase';
+import { Archive, Save, Loader2, MapPin, Globe, Briefcase, Sparkles, Linkedin, UserCheck, UserPlus } from 'lucide-react';
+import { useFirebase, useUser } from '@/firebase';
 import { useToast } from '@/hooks/use-toast';
 import type { Prospect } from '@/lib/types';
 import { ProspectIdentity } from './ProspectIdentity';
@@ -38,8 +37,10 @@ export function ProspectDetailSheet({
   const [notesDraft, setNotesDraft] = useState('');
   const [savingNotes, setSavingNotes] = useState(false);
   const [archiving, setArchiving] = useState(false);
+  const [togglingAssign, setTogglingAssign] = useState(false);
 
   const { firestore } = useFirebase();
+  const { user } = useUser();
   const { toast } = useToast();
 
   useEffect(() => {
@@ -92,6 +93,31 @@ export function ProspectDetailSheet({
   };
 
   const hasResearch = !!prospect.research;
+  const isAssignedToMe = !!user && prospect.assignedTo === user.uid;
+  const isAssignedToSomeoneElse = !!prospect.assignedTo && prospect.assignedTo !== user?.uid;
+
+  const handleToggleAssign = async () => {
+    if (!firestore || !prospect.id || !user) return;
+    setTogglingAssign(true);
+    try {
+      const next = isAssignedToMe ? null : user.uid;
+      await updateDoc(doc(firestore, 'prospects', prospect.id), {
+        // null deletes the field on the server; passing null via web SDK
+        // sets it to null, which is fine for our predicates (=== uid is false).
+        assignedTo: next,
+        updatedAt: new Date().toISOString(),
+      });
+      toast({ title: next ? 'Asignado a ti' : 'Asignación quitada' });
+    } catch (err) {
+      toast({
+        variant: 'destructive',
+        title: 'No se pudo actualizar',
+        description: err instanceof Error ? err.message : 'Inténtalo de nuevo.',
+      });
+    } finally {
+      setTogglingAssign(false);
+    }
+  };
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -101,23 +127,40 @@ export function ProspectDetailSheet({
             <SheetTitle className="sr-only">{prospect.companyName}</SheetTitle>
             <ProspectIdentity prospect={prospect} variant="header" />
           </div>
-          <div className="flex items-center justify-between gap-2 mt-3">
+          <div className="flex items-center justify-between gap-2 mt-3 flex-wrap">
             <StagePopover
               prospect={prospect}
               size="default"
               onMarcarGanado={onMarcarGanado}
               onMarcarPerdido={onMarcarPerdido}
             />
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleArchive}
-              disabled={archiving}
-              className="text-muted-foreground"
-            >
-              {archiving ? <Loader2 className="h-3 w-3 animate-spin" /> : <Archive className="h-3 w-3" />}
-              <span className="ml-1.5">Archivar</span>
-            </Button>
+            <div className="flex items-center gap-1">
+              <Button
+                variant={isAssignedToMe ? 'secondary' : 'ghost'}
+                size="sm"
+                onClick={handleToggleAssign}
+                disabled={togglingAssign || !user}
+                className="text-xs"
+                title={isAssignedToMe ? 'Quitar asignación' : isAssignedToSomeoneElse ? 'Re-asignar a mí' : 'Asignármelo'}
+              >
+                {togglingAssign ? <Loader2 className="h-3 w-3 animate-spin" /> : (
+                  isAssignedToMe ? <UserCheck className="h-3 w-3" /> : <UserPlus className="h-3 w-3" />
+                )}
+                <span className="ml-1.5">
+                  {isAssignedToMe ? 'Mío' : isAssignedToSomeoneElse ? 'Tomarlo' : 'Asignármelo'}
+                </span>
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={handleArchive}
+                disabled={archiving}
+                className="text-muted-foreground"
+              >
+                {archiving ? <Loader2 className="h-3 w-3 animate-spin" /> : <Archive className="h-3 w-3" />}
+                <span className="ml-1.5">Archivar</span>
+              </Button>
+            </div>
           </div>
         </SheetHeader>
 
@@ -207,6 +250,14 @@ function ResumenContent({
             <a href={prospect.website.startsWith('http') ? prospect.website : `https://${prospect.website}`}
                target="_blank" rel="noreferrer" className="text-primary hover:underline break-all">
               {prospect.website}
+            </a>
+          </Field>
+        )}
+        {prospect.linkedinUrl && (
+          <Field icon={Linkedin} label="LinkedIn">
+            <a href={prospect.linkedinUrl.startsWith('http') ? prospect.linkedinUrl : `https://${prospect.linkedinUrl}`}
+               target="_blank" rel="noreferrer" className="text-primary hover:underline break-all">
+              {prospect.linkedinUrl.replace(/^https?:\/\/(www\.)?/, '')}
             </a>
           </Field>
         )}

@@ -607,7 +607,10 @@ export interface Prospect {
   priority?: ProspectPriority;          // operator-assigned priority (alta/media/baja)
   hasCanteen?: ProspectCanteen;         // does the prospect already have an in-house canteen?
   competitor?: string;                  // free text — known incumbent (Sodexo, Eurest, Aramark, ISS, etc.)
+  linkedinUrl?: string;                 // optional — surfaced as button in detail sheet
+  assignedTo?: string;                  // uid of owner (Santiago vs Andrés); used by "Mis prospectos" filter
   stage: ProspectStage;
+  stageEnteredAt?: string;              // ISO — used by "time in stage" sort + stale ring; set on stage_change
   contacts?: ProspectContact[];
   notes?: string;                               // operator-curated markdown
   research?: ProspectResearch;                  // set by AI script only

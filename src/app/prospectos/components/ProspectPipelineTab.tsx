@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { collection, query, where, orderBy, limit } from 'firebase/firestore';
 import { Users, Plus, ChevronDown, Trophy, XCircle, Search } from 'lucide-react';
-import { useFirebase, useCollection, useMemoFirebase } from '@/firebase';
+import { useFirebase, useUser, useCollection, useMemoFirebase } from '@/firebase';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ACTIVE_PROSPECT_STAGES } from '@/lib/types';
@@ -11,6 +11,13 @@ import type { Prospect, ProspectStage } from '@/lib/types';
 import { ProspectIdentity } from './ProspectIdentity';
 import { stageLabel, stageColumnAccent, stageBadgeClasses } from './stage-styles';
 import { cn } from '@/lib/utils';
+import { FunnelMetricsRow } from './FunnelMetricsRow';
+import { FilterChipsBar } from './FilterChipsBar';
+import { DensityToggle } from './DensityToggle';
+import {
+  SAVED_FILTERS, findSavedFilter, useDensity, densityPadding,
+  type SavedFilterId, type Density,
+} from './prospect-ui-helpers';
 
 interface ProspectPipelineTabProps {
   onOpenProspect: (id: string) => void;
@@ -23,9 +30,12 @@ const CLOSED_LIMIT = 100;
 
 export function ProspectPipelineTab({ onOpenProspect, onAddProspect }: ProspectPipelineTabProps) {
   const { firestore } = useFirebase();
+  const { user } = useUser();
   const [closedExpanded, setClosedExpanded] = useState(false);
   const [search, setSearch] = useState('');
   const [expandedStages, setExpandedStages] = useState<Set<ProspectStage>>(new Set());
+  const [filterId, setFilterId] = useState<SavedFilterId>('all');
+  const [density, setDensity] = useDensity();
 
   const prospectsQuery = useMemoFirebase(
     () => firestore
@@ -71,6 +81,12 @@ export function ProspectPipelineTab({ onOpenProspect, onAddProspect }: ProspectP
     };
   }, [search]);
 
+  // Combined predicate: search + saved filter chip.
+  const filterDef = findSavedFilter(filterId);
+  const passesAll = useMemo(() => {
+    return (p: Prospect) => matchesSearch(p) && filterDef.test(p, user?.uid);
+  }, [matchesSearch, filterDef, user?.uid]);
+
   const byStage = useMemo(() => {
     const map = new Map<ProspectStage, Prospect[]>();
     for (const stage of ACTIVE_PROSPECT_STAGES) map.set(stage, []);
@@ -78,7 +94,7 @@ export function ProspectPipelineTab({ onOpenProspect, onAddProspect }: ProspectP
     map.set('closed_lost', []);
     if (prospects) {
       for (const p of prospects) {
-        if (!matchesSearch(p)) continue;
+        if (!passesAll(p)) continue;
         if (ACTIVE_PROSPECT_STAGES.includes(p.stage)) {
           const arr = map.get(p.stage)!;
           if (arr.length < COLUMN_LIMIT) arr.push(p);
@@ -87,14 +103,27 @@ export function ProspectPipelineTab({ onOpenProspect, onAddProspect }: ProspectP
     }
     if (closedProspects) {
       for (const p of closedProspects) {
-        if (!matchesSearch(p)) continue;
+        if (!passesAll(p)) continue;
         if (p.stage === 'closed_won' || p.stage === 'closed_lost') {
           map.get(p.stage)!.push(p);
         }
       }
     }
     return map;
-  }, [prospects, closedProspects, matchesSearch]);
+  }, [prospects, closedProspects, passesAll]);
+
+  // Counts per saved filter (computed against the full active snapshot,
+  // independent of which filter is currently selected — so chips show
+  // the population size rather than 0 once you pick a different chip).
+  const filterCounts = useMemo(() => {
+    const counts: Partial<Record<SavedFilterId, number>> = {};
+    if (!prospects) return counts;
+    const visible = prospects.filter(matchesSearch);
+    for (const f of SAVED_FILTERS) {
+      counts[f.id] = visible.filter(p => f.test(p, user?.uid)).length;
+    }
+    return counts;
+  }, [prospects, matchesSearch, user?.uid]);
 
   const toggleStageExpanded = (stage: ProspectStage) => {
     setExpandedStages(prev => {
@@ -130,16 +159,30 @@ export function ProspectPipelineTab({ onOpenProspect, onAddProspect }: ProspectP
 
   return (
     <div className="space-y-4">
-      {/* Search bar */}
-      <div className="relative max-w-md">
-        <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-        <Input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Buscar por empresa, ciudad, contacto…"
-          className="pl-8 h-9"
-        />
+      {/* I1 — Funnel metrics strip (counts + share per active stage) */}
+      <FunnelMetricsRow prospects={prospects ?? []} />
+
+      {/* Search + density controls */}
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <div className="relative max-w-md flex-1 min-w-[200px]">
+          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Buscar por empresa, ciudad, contacto…"
+            className="pl-8 h-9"
+          />
+        </div>
+        <DensityToggle density={density} onChange={setDensity} />
       </div>
+
+      {/* F2 — Saved filter chips */}
+      <FilterChipsBar
+        active={filterId}
+        onChange={setFilterId}
+        counts={filterCounts}
+        currentUid={user?.uid}
+      />
 
       {/* 5 active columns */}
       <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-3">
@@ -152,6 +195,7 @@ export function ProspectPipelineTab({ onOpenProspect, onAddProspect }: ProspectP
             onAddProspect={stage === 'cold' ? onAddProspect : undefined}
             expanded={expandedStages.has(stage)}
             onToggleExpanded={() => toggleStageExpanded(stage)}
+            density={density}
           />
         ))}
       </div>
@@ -197,10 +241,11 @@ interface PipelineColumnProps {
   onAddProspect?: () => void;
   expanded: boolean;
   onToggleExpanded: () => void;
+  density: Density;
 }
 
 function PipelineColumn({
-  stage, prospects, onOpenProspect, onAddProspect, expanded, onToggleExpanded,
+  stage, prospects, onOpenProspect, onAddProspect, expanded, onToggleExpanded, density,
 }: PipelineColumnProps) {
   const visibleCount = expanded ? prospects.length : Math.min(prospects.length, COLUMN_INITIAL_VISIBLE);
   const hidden = prospects.length - visibleCount;
@@ -235,7 +280,10 @@ function PipelineColumn({
               key={p.id}
               type="button"
               onClick={() => p.id && onOpenProspect(p.id)}
-              className="w-full text-left rounded-md border bg-background hover:bg-muted/40 transition-colors px-2 py-1.5"
+              className={cn(
+                'w-full text-left rounded-md border bg-background hover:bg-muted/40 transition-colors',
+                densityPadding[density].card,
+              )}
             >
               <ProspectIdentity prospect={p} />
             </button>

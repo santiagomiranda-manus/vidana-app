@@ -75,6 +75,7 @@ export function MarcarGanadoDialog({ prospect, open, onOpenChange }: MarcarGanad
         });
         const updates: Record<string, any> = {
           stage: 'closed_won',
+          stageEnteredAt: now,
           updatedAt: now,
           last_activity_at: now,
           last_activity_type: 'stage_change',

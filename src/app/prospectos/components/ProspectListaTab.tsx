@@ -2,13 +2,19 @@
 
 import { useState, useMemo } from 'react';
 import { collection, query, where, orderBy, doc, updateDoc } from 'firebase/firestore';
-import { Search, Users, Plus, Archive, Loader2 } from 'lucide-react';
+import { Search, Users, Plus, Archive, Loader2, ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { useFirebase, useCollection, useMemoFirebase } from '@/firebase';
+import { useFirebase, useUser, useCollection, useMemoFirebase } from '@/firebase';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { FilterChipsBar } from './FilterChipsBar';
+import { DensityToggle } from './DensityToggle';
+import {
+  SAVED_FILTERS, findSavedFilter, useDensity, densityPadding, daysInStage,
+  type SavedFilterId,
+} from './prospect-ui-helpers';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -27,12 +33,20 @@ interface ProspectListaTabProps {
   onAddProspect: () => void;
 }
 
+type SortKey = 'updatedAt' | 'daysInStage';
+type SortDir = 'asc' | 'desc';
+
 export function ProspectListaTab({ onOpenProspect, onAddProspect }: ProspectListaTabProps) {
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [archiveConfirmOpen, setArchiveConfirmOpen] = useState(false);
   const [archiving, setArchiving] = useState(false);
+  const [filterId, setFilterId] = useState<SavedFilterId>('all');
+  const [density, setDensity] = useDensity();
+  const [sortKey, setSortKey] = useState<SortKey>('updatedAt');
+  const [sortDir, setSortDir] = useState<SortDir>('desc');
   const { firestore } = useFirebase();
+  const { user } = useUser();
   const { toast } = useToast();
 
   const prospectsQuery = useMemoFirebase(
@@ -50,11 +64,12 @@ export function ProspectListaTab({ onOpenProspect, onAddProspect }: ProspectList
 
   const filtered = useMemo(() => {
     if (!prospects) return [];
-    if (!search.trim()) return prospects;
     // Accent-insensitive — "queretaro" matches "Querétaro".
     const stripAccents = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '');
     const needle = stripAccents(search.toLowerCase());
-    return prospects.filter(p => {
+    const filterDef = findSavedFilter(filterId);
+    const matchesSearch = (p: Prospect) => {
+      if (!needle) return true;
       const hay = stripAccents([
         p.companyName,
         p.location?.city,
@@ -63,8 +78,53 @@ export function ProspectListaTab({ onOpenProspect, onAddProspect }: ProspectList
         ...(p.contacts || []).flatMap(c => [c.name, c.role, c.email]),
       ].filter(Boolean).join(' ').toLowerCase());
       return hay.includes(needle);
+    };
+    const result = prospects.filter(p => matchesSearch(p) && filterDef.test(p, user?.uid));
+
+    // Sort. Default: updatedAt desc (matches Firestore order); alt: daysInStage.
+    const sorted = [...result].sort((a, b) => {
+      let cmp = 0;
+      if (sortKey === 'daysInStage') {
+        const da = daysInStage(a) ?? -1;
+        const db = daysInStage(b) ?? -1;
+        cmp = da - db;
+      } else {
+        cmp = (a.updatedAt ?? '').localeCompare(b.updatedAt ?? '');
+      }
+      return sortDir === 'asc' ? cmp : -cmp;
     });
-  }, [prospects, search]);
+    return sorted;
+  }, [prospects, search, filterId, user?.uid, sortKey, sortDir]);
+
+  // Counts per saved filter — across the search-filtered population.
+  const filterCounts = useMemo(() => {
+    const counts: Partial<Record<SavedFilterId, number>> = {};
+    if (!prospects) return counts;
+    const stripAccents = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '');
+    const needle = stripAccents(search.toLowerCase());
+    const matchesSearch = (p: Prospect) => {
+      if (!needle) return true;
+      const hay = stripAccents([
+        p.companyName, p.location?.city, p.location?.state, p.industry,
+        ...(p.contacts || []).flatMap(c => [c.name, c.role, c.email]),
+      ].filter(Boolean).join(' ').toLowerCase());
+      return hay.includes(needle);
+    };
+    const visible = prospects.filter(matchesSearch);
+    for (const f of SAVED_FILTERS) {
+      counts[f.id] = visible.filter(p => f.test(p, user?.uid)).length;
+    }
+    return counts;
+  }, [prospects, search, user?.uid]);
+
+  const toggleSort = (key: SortKey) => {
+    if (sortKey === key) {
+      setSortDir(d => d === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortKey(key);
+      setSortDir(key === 'daysInStage' ? 'desc' : 'desc');
+    }
+  };
 
   if (isLoading) {
     return (
@@ -134,15 +194,25 @@ export function ProspectListaTab({ onOpenProspect, onAddProspect }: ProspectList
 
   return (
     <div className="space-y-3">
-      <div className="relative">
-        <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-        <Input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Buscar por empresa, ciudad o contacto…"
-          className="pl-8"
-        />
+      <div className="flex items-center gap-2">
+        <div className="relative flex-1">
+          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Buscar por empresa, ciudad o contacto…"
+            className="pl-8"
+          />
+        </div>
+        <DensityToggle density={density} onChange={setDensity} />
       </div>
+
+      <FilterChipsBar
+        active={filterId}
+        onChange={setFilterId}
+        counts={filterCounts}
+        currentUid={user?.uid}
+      />
 
       {selected.size > 0 && (
         <div className="rounded-md border bg-muted/30 px-3 py-2 flex items-center justify-between gap-3">
@@ -187,12 +257,28 @@ export function ProspectListaTab({ onOpenProspect, onAddProspect }: ProspectList
                 <TableHead>Empresa</TableHead>
                 <TableHead className="hidden md:table-cell">Ubicación</TableHead>
                 <TableHead>Etapa</TableHead>
-                <TableHead className="hidden lg:table-cell">Última actividad</TableHead>
+                <TableHead className="hidden md:table-cell">
+                  <SortHeader
+                    label="Días en etapa"
+                    isActive={sortKey === 'daysInStage'}
+                    dir={sortDir}
+                    onClick={() => toggleSort('daysInStage')}
+                  />
+                </TableHead>
+                <TableHead className="hidden lg:table-cell">
+                  <SortHeader
+                    label="Última actividad"
+                    isActive={sortKey === 'updatedAt'}
+                    dir={sortDir}
+                    onClick={() => toggleSort('updatedAt')}
+                  />
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {filtered.map((p) => {
                 const isSelected = !!p.id && selected.has(p.id);
+                const days = daysInStage(p);
                 return (
                   <TableRow
                     key={p.id}
@@ -204,25 +290,28 @@ export function ProspectListaTab({ onOpenProspect, onAddProspect }: ProspectList
                       if (p.id) onOpenProspect(p.id);
                     }}
                   >
-                    <TableCell data-bulk-checkbox className="w-10" onClick={(e) => e.stopPropagation()}>
+                    <TableCell data-bulk-checkbox className={cn('w-10', densityPadding[density].row)} onClick={(e) => e.stopPropagation()}>
                       <Checkbox
                         checked={isSelected}
                         onCheckedChange={() => p.id && toggleSelect(p.id)}
                         aria-label={`Seleccionar ${p.companyName}`}
                       />
                     </TableCell>
-                    <TableCell className="max-w-[260px]">
+                    <TableCell className={cn('max-w-[260px]', densityPadding[density].row)}>
                       <ProspectIdentity prospect={p} />
                     </TableCell>
-                    <TableCell className="hidden md:table-cell text-xs text-muted-foreground">
+                    <TableCell className={cn('hidden md:table-cell text-xs text-muted-foreground', densityPadding[density].row)}>
                       {[p.location.city, p.location.state].filter(Boolean).join(', ')}
                     </TableCell>
-                    <TableCell>
+                    <TableCell className={densityPadding[density].row}>
                       <span className={cn('inline-flex items-center px-1.5 py-0.5 rounded text-[11px]', stageBadgeClasses(p.stage))}>
                         {stageLabel(p.stage)}
                       </span>
                     </TableCell>
-                    <TableCell className="hidden lg:table-cell text-xs text-muted-foreground">
+                    <TableCell className={cn('hidden md:table-cell text-xs text-muted-foreground tabular-nums', densityPadding[density].row)}>
+                      {days !== null ? `${days}d` : '—'}
+                    </TableCell>
+                    <TableCell className={cn('hidden lg:table-cell text-xs text-muted-foreground', densityPadding[density].row)}>
                       {p.last_activity_at && formatDistanceToNow(new Date(p.last_activity_at), { addSuffix: true, locale: es })}
                     </TableCell>
                   </TableRow>
@@ -273,5 +362,24 @@ function EmptyState({ onAdd }: { onAdd: () => void }) {
         Agregar prospecto
       </Button>
     </div>
+  );
+}
+
+function SortHeader({
+  label, isActive, dir, onClick,
+}: { label: string; isActive: boolean; dir: SortDir; onClick: () => void }) {
+  const Icon = !isActive ? ArrowUpDown : dir === 'asc' ? ArrowUp : ArrowDown;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        'inline-flex items-center gap-1 hover:text-foreground transition-colors',
+        isActive ? 'text-foreground' : 'text-muted-foreground',
+      )}
+    >
+      {label}
+      <Icon className="h-3 w-3 opacity-70" />
+    </button>
   );
 }

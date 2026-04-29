@@ -76,6 +76,7 @@ export function StagePopover({
         });
         tx.update(prospectRef, {
           stage: target,
+          stageEnteredAt: now,           // I2: time-in-stage clock resets here
           updatedAt: now,
           last_activity_at: now,
           last_activity_type: 'stage_change',

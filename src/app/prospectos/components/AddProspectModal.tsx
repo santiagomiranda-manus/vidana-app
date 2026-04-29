@@ -29,11 +29,13 @@ export function AddProspectModal({ open, onOpenChange, onCreated }: AddProspectM
   const [city, setCity] = useState('');
   const [stateInput, setStateInput] = useState('');
   const [website, setWebsite] = useState('');
+  const [linkedinUrl, setLinkedinUrl] = useState('');
   const [industry, setIndustry] = useState('');
   const [contactName, setContactName] = useState('');
   const [contactEmail, setContactEmail] = useState('');
   const [contactRole, setContactRole] = useState('');
   const [notes, setNotes] = useState('');
+  const [assignToMe, setAssignToMe] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [duplicates, setDuplicates] = useState<DedupCandidate[]>([]);
   const [confirmOverride, setConfirmOverride] = useState(false);
@@ -46,6 +48,7 @@ export function AddProspectModal({ open, onOpenChange, onCreated }: AddProspectM
   useEffect(() => {
     if (!open) {
       setCompanyName(''); setCity(''); setStateInput(''); setWebsite('');
+      setLinkedinUrl(''); setAssignToMe(true);
       setIndustry(''); setContactName(''); setContactEmail(''); setContactRole('');
       setNotes(''); setDuplicates([]); setConfirmOverride(false); setSubmitting(false);
     }
@@ -129,7 +132,10 @@ export function AddProspectModal({ open, onOpenChange, onCreated }: AddProspectM
         ...(industry.trim() ? { industry: industry.trim() } : {}),
         ...(website.trim() ? { website: website.trim() } : {}),
         ...(websiteNormalized ? { websiteNormalized } : {}),
+        ...(linkedinUrl.trim() ? { linkedinUrl: linkedinUrl.trim() } : {}),
+        ...(assignToMe && user ? { assignedTo: user.uid } : {}),
         stage: 'cold',
+        stageEnteredAt: now,
         contacts,
         ...(notes.trim() ? { notes: notes.trim() } : {}),
         last_activity_at: now,
@@ -228,6 +234,26 @@ export function AddProspectModal({ open, onOpenChange, onCreated }: AddProspectM
               placeholder="Retail / Manufactura / Tecnología…"
             />
           </div>
+
+          <div>
+            <Label htmlFor="p-linkedin">LinkedIn (opcional)</Label>
+            <Input
+              id="p-linkedin"
+              value={linkedinUrl}
+              onChange={(e) => setLinkedinUrl(e.target.value)}
+              placeholder="https://linkedin.com/company/…"
+            />
+          </div>
+
+          <label className="flex items-center gap-2 text-sm cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={assignToMe}
+              onChange={(e) => setAssignToMe(e.target.checked)}
+              className="h-3.5 w-3.5 accent-primary"
+            />
+            Asignármelo
+          </label>
 
           <div className="rounded-md border bg-muted/30 p-3 space-y-2">
             <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70">Contacto principal (opcional)</p>
