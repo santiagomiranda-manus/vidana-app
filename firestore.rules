@@ -46,13 +46,24 @@ service cloud.firestore {
       return role in ['admin', 'coo', 'finanzas', 'ceo', 'accionista'];
     }
 
+    function isStaffTier() {
+      // Any authenticated non-customer (admin/operations/user/coo/finanzas/ceo/accionista).
+      // Used to block order-portal customer accounts from enumerating tenants.
+      return request.auth != null && getUserData(request.auth.uid).role != 'customer';
+    }
+
     /**
-     * @description Allows read access to company information for all users.
+     * @description Company information.
+     * - get: only members of the company OR admin (cross-tenant boundary).
+     * - list: staff-tier only (customers cannot enumerate the client roster).
+     *   Note: staff-tier is broader than admin because /compras, /recetas, etc.
+     *   currently fire the companies list query for non-admin staff. Tightening
+     *   to admin-only requires gating those client-side queries first.
      * @path /companies/{companyId}
      */
     match /companies/{companyId} {
-      allow get: if request.auth != null;
-      allow list: if request.auth != null;
+      allow get: if request.auth != null && isMemberOrAdmin(companyId);
+      allow list: if isStaffTier();
       allow create, update: if isUserAdmin(request.auth.uid);
       allow delete: if false;
     }
@@ -92,12 +103,25 @@ service cloud.firestore {
     }
 
     /**
-     * @description Rules for user profile documents.
+     * @description User profile documents.
+     * Reads were previously open to any authenticated user, which let order-portal
+     * customer accounts enumerate every staff member across all client companies.
+     * - get: self, admin-level, or same-company staff (for compras workflow,
+     *   approver name lookups, etc.).
+     * - list: staff-tier only — customers cannot list users.
+     *   Firestore rules can't inspect where() filters, so this is the tightest
+     *   enforceable boundary without refactoring /compras and /configuracion to
+     *   use point reads. Staff-at-company-A listing users-of-company-B remains
+     *   technically possible (UI convention prevents it); customer enumeration
+     *   is now blocked.
      */
     match /users/{userId} {
-      allow read: if request.auth != null;
-      // Users can only create their own profile, and must include required fields
-      // companyId is optional — domain-based signups don't have it (admin assigns later)
+      allow get: if isOwner(userId)
+                  || isAdminLevel()
+                  || (isStaffTier()
+                      && getUserData(request.auth.uid).companyId != null
+                      && getUserData(userId).companyId == getUserData(request.auth.uid).companyId);
+      allow list: if isStaffTier();
       allow create: if isOwner(userId)
                     && request.resource.data.keys().hasAll(['name', 'email', 'role'])
                     && request.resource.data.role in ['user', 'operations', 'customer'];

@@ -9,7 +9,8 @@
     "build": "NODE_ENV=production next build",
     "start": "next start",
     "lint": "next lint",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:rules": "cd tests/rules && (test -d node_modules || npm install --silent --no-audit --no-fund) && cd ../.. && PATH=\"/opt/homebrew/opt/openjdk@21/bin:$PATH\" npx --yes firebase-tools@latest emulators:exec --only firestore --project vidana-rules-test \"node tests/rules/test.mjs\""
   },
   "dependencies": {
     "@capacitor/app": "^8.1.0",

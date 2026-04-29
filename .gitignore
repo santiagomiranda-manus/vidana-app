@@ -48,6 +48,10 @@ firestore-debug.log
 functions/node_modules/
 functions/lib/
 
+# rules tests
+tests/rules/node_modules/
+tests/rules/package-lock.json
+
 # git worktrees
 .worktrees/
 # Superpowers brainstorm artifacts
