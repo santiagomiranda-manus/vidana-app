@@ -83,5 +83,48 @@ await expectFail   ('anonymous lists companies',          getDocs(collection(ano
 console.log('\n# regression — order/signup domain lookup pre-auth (was already auth-gated, no regression expected)');
 await expectFail   ('anon queries companies by domain',   getDocs(query(collection(anon(), 'companies'), where('allowedCustomerDomains', 'array-contains', 'x.mx'))));
 
+// ─── Smoke-test scenarios ────────────────────────────────────────────────────
+// Map of three live-app checks that should hold post-deploy. Each scenario
+// reproduces the literal query the page issues, in the auth context the user
+// is in when they hit that page.
+
+console.log('\n# smoke 1 — customer on /order portal');
+// Order portal: user reads own profile + own company; cannot list either collection.
+await expectSucceed('customer loads own profile (useDoc users/{uid})',
+  getDoc(doc(ctx('custA'), 'users', 'custA')));
+await expectSucceed('customer loads own company doc',
+  getDoc(doc(ctx('custA'), 'companies', 'compA')));
+await expectFail   ('customer cannot list users (DevTools Network would show permission-denied)',
+  getDocs(collection(ctx('custA'), 'users')));
+await expectFail   ('customer cannot list companies (DevTools Network would show permission-denied)',
+  getDocs(collection(ctx('custA'), 'companies')));
+
+console.log('\n# smoke 2 — admin on /configuracion + company switcher');
+// /configuracion → Gestionar Usuarios uses query(users, orderBy('name'))
+await expectSucceed('admin lists all users (UsuariosTab.tsx:26 query)',
+  getDocs(query(collection(ctx('admin1'), 'users'), /* orderBy is irrelevant to rules */)));
+// Company switcher uses query(companies, orderBy('name'))
+await expectSucceed('admin lists all companies (compras/page.tsx:80 selector)',
+  getDocs(collection(ctx('admin1'), 'companies')));
+// Admin reads each company doc as they switch
+await expectSucceed('admin reads company A',  getDoc(doc(ctx('admin1'), 'companies', 'compA')));
+await expectSucceed('admin reads company B',  getDoc(doc(ctx('admin1'), 'companies', 'compB')));
+
+console.log('\n# smoke 3 — operations on /compras Nueva tab');
+// compras/page.tsx:137 — query(users, where companyId == X, orderBy('name'))
+// for a non-admin staffer fetching their own-company peers.
+await expectSucceed('operations lists own-company users (compras/page.tsx:137)',
+  getDocs(query(collection(ctx('opsA'), 'users'), where('companyId', '==', 'compA'))));
+// PR list: companies/{id}/purchaseRequests — left untouched by this change but
+// proves staff scoping isn't accidentally regressed at the parent level.
+await expectSucceed('operations reads own company doc (page bootstrap)',
+  getDoc(doc(ctx('opsA'), 'companies', 'compA')));
+// Cross-tenant attempt — operations at A queries B's users with same filter pattern.
+// Rules can't see where-clauses, so this still succeeds at the rule layer; the
+// where-filter just returns nothing because no compB users exist with companyId=='compA'.
+// Documenting the residual gap noted in the rules comment.
+await expectSucceed('operations CAN issue list against users (residual gap; UI prevents misuse)',
+  getDocs(query(collection(ctx('opsA'), 'users'), where('companyId', '==', 'compB'))));
+
 await env.cleanup();
 console.log(process.exitCode === 1 ? '\nFAILED' : '\nALL PASSED');
