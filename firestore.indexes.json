@@ -163,6 +163,22 @@
       "queryScope": "COLLECTION",
       "fields": [
         { "fieldPath": "archived",   "order": "ASCENDING"  },
+        { "fieldPath": "updatedAt",  "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "prospects",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "archived",   "order": "ASCENDING"  },
+        { "fieldPath": "websiteNormalized",  "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "prospects",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "archived",   "order": "ASCENDING"  },
         { "fieldPath": "stage",      "order": "ASCENDING"  },
         { "fieldPath": "updatedAt",  "order": "DESCENDING" }
       ]
