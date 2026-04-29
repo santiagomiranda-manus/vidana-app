@@ -90,48 +90,49 @@ export default function ProspectosPage() {
 
   return (
     <AppShell>
-      <PageHeader
-        title="Prospectos"
-        subtitle="Embudo de ventas: empresas que estamos prospectando para Vidana."
-        action={
-          <Button onClick={() => setAddOpen(true)}>
-            <Plus className="mr-1.5 h-3.5 w-3.5" />
-            Nuevo prospecto
-          </Button>
-        }
-      />
+      <div className="p-6 lg:p-8 max-w-7xl mx-auto">
+        <PageHeader
+          title="Prospectos"
+          action={
+            <Button onClick={() => setAddOpen(true)}>
+              <Plus className="mr-1.5 h-3.5 w-3.5" />
+              Nuevo prospecto
+            </Button>
+          }
+        />
 
-      {indexHintNeeded && (
-        <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 mb-3">
-          <strong>Aviso (solo en dev):</strong> hay prospectos pero la consulta filtrada por <code>archived: false</code> regresa vacío. Probablemente falta un índice compuesto en <code>firestore.indexes.json</code>.
-        </div>
-      )}
+        {indexHintNeeded && (
+          <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 mb-3">
+            <strong>Aviso (solo en dev):</strong> hay prospectos pero la consulta filtrada por <code>archived: false</code> regresa vacío. Probablemente falta un índice compuesto en <code>firestore.indexes.json</code>.
+          </div>
+        )}
 
-      <Tabs defaultValue="pipeline">
-        <TabsList>
-          <TabsTrigger value="pipeline">Pipeline</TabsTrigger>
-          <TabsTrigger value="lista">Lista</TabsTrigger>
-          <TabsTrigger value="plantillas">Plantillas</TabsTrigger>
-        </TabsList>
+        <Tabs defaultValue="pipeline">
+          <TabsList>
+            <TabsTrigger value="pipeline">Pipeline</TabsTrigger>
+            <TabsTrigger value="lista">Lista</TabsTrigger>
+            <TabsTrigger value="plantillas">Plantillas</TabsTrigger>
+          </TabsList>
 
-        <TabsContent value="pipeline" className="mt-3">
-          <ProspectPipelineTab
-            onOpenProspect={setOpenProspectId}
-            onAddProspect={() => setAddOpen(true)}
-          />
-        </TabsContent>
+          <TabsContent value="pipeline" className="mt-3">
+            <ProspectPipelineTab
+              onOpenProspect={setOpenProspectId}
+              onAddProspect={() => setAddOpen(true)}
+            />
+          </TabsContent>
 
-        <TabsContent value="lista" className="mt-3">
-          <ProspectListaTab
-            onOpenProspect={setOpenProspectId}
-            onAddProspect={() => setAddOpen(true)}
-          />
-        </TabsContent>
+          <TabsContent value="lista" className="mt-3">
+            <ProspectListaTab
+              onOpenProspect={setOpenProspectId}
+              onAddProspect={() => setAddOpen(true)}
+            />
+          </TabsContent>
 
-        <TabsContent value="plantillas" className="mt-3">
-          <PlantillasTab />
-        </TabsContent>
-      </Tabs>
+          <TabsContent value="plantillas" className="mt-3">
+            <PlantillasTab />
+          </TabsContent>
+        </Tabs>
+      </div>
 
       <AddProspectModal
         open={addOpen}

@@ -24,8 +24,15 @@ interface ProspectIdentityProps {
  */
 export function ProspectIdentity({ prospect, variant = 'card', className }: ProspectIdentityProps) {
   const isClaudeAdded = prospect.addedVia === 'claude_code';
-  const primaryContactFirst = prospect.contacts?.[0]?.name?.split(' ')[0];
-  const subline = [prospect.location?.city, primaryContactFirst].filter(Boolean).join(' · ');
+  // Subline: only show meta that adds real signal. A first-name without a
+  // role ("Director") or a generic role ("Director" without a name) is noise
+  // on a crowded card — skip it. Show "City · Firstname" only when the
+  // contact has a real personal first name (not a role title).
+  const ROLE_WORDS = /^(director|directora|direcci[oó]n|gerente|gerencia|jefe|jefa|conmutador|recursos|atenci[oó]n|ventas|servicios|administraci[oó]n|operaciones|investigaci[oó]n|subdirecci[oó]n|delegaci[oó]n|coordinaci[oó]n|oficial|secretari[oa]|titular)/i;
+  const firstName = prospect.contacts?.[0]?.name?.split(' ')[0];
+  const looksLikeRole = firstName && (ROLE_WORDS.test(firstName) || /^\(/.test(firstName));
+  const usefulFirstName = firstName && !looksLikeRole ? firstName : undefined;
+  const subline = [prospect.location?.city, usefulFirstName].filter(Boolean).join(' · ');
 
   // Stale-chip: days since last_activity_at while still in non-closed stage.
   const isClosed = prospect.stage === 'closed_won' || prospect.stage === 'closed_lost';
@@ -48,11 +55,11 @@ export function ProspectIdentity({ prospect, variant = 'card', className }: Pros
           aria-label="Agregado por Claude Code"
         />
       )}
-      <div className="flex items-start justify-between gap-2 pr-4">
+      <div className="flex items-center justify-between gap-2 pr-4">
         <h3
           className={cn(
             'truncate font-semibold',
-            variant === 'header' ? 'text-base' : 'text-sm',
+            variant === 'header' ? 'text-base' : 'text-[13px] leading-snug',
           )}
           title={prospect.companyName}
         >
@@ -61,7 +68,7 @@ export function ProspectIdentity({ prospect, variant = 'card', className }: Pros
         {showChip && (
           <span
             className={cn(
-              'shrink-0 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium leading-none',
+              'shrink-0 inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium leading-none',
               isVeryStale
                 ? 'bg-amber-50 text-amber-700 ring-1 ring-amber-200'
                 : 'bg-slate-100 text-slate-600',
@@ -73,7 +80,7 @@ export function ProspectIdentity({ prospect, variant = 'card', className }: Pros
         )}
       </div>
       {subline && (
-        <p className="mt-0.5 truncate text-xs text-muted-foreground">{subline}</p>
+        <p className="truncate text-[11px] text-muted-foreground leading-tight">{subline}</p>
       )}
     </div>
   );

@@ -41,12 +41,19 @@ export function ProspectListaTab({ onOpenProspect, onAddProspect }: ProspectList
   const filtered = useMemo(() => {
     if (!prospects) return [];
     if (!search.trim()) return prospects;
-    const needle = search.toLowerCase();
-    return prospects.filter(p =>
-      p.companyName.toLowerCase().includes(needle) ||
-      p.location.city.toLowerCase().includes(needle) ||
-      (p.contacts?.[0]?.name || '').toLowerCase().includes(needle),
-    );
+    // Accent-insensitive — "queretaro" matches "Querétaro".
+    const stripAccents = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '');
+    const needle = stripAccents(search.toLowerCase());
+    return prospects.filter(p => {
+      const hay = stripAccents([
+        p.companyName,
+        p.location?.city,
+        p.location?.state,
+        p.industry,
+        ...(p.contacts || []).flatMap(c => [c.name, c.role, c.email]),
+      ].filter(Boolean).join(' ').toLowerCase());
+      return hay.includes(needle);
+    });
   }, [prospects, search]);
 
   if (isLoading) {

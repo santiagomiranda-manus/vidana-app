@@ -2,9 +2,10 @@
 
 import { useMemo, useState } from 'react';
 import { collection, query, where, orderBy, limit } from 'firebase/firestore';
-import { Users, Plus, ChevronDown, Trophy, XCircle } from 'lucide-react';
+import { Users, Plus, ChevronDown, Trophy, XCircle, Search } from 'lucide-react';
 import { useFirebase, useCollection, useMemoFirebase } from '@/firebase';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { ACTIVE_PROSPECT_STAGES } from '@/lib/types';
 import type { Prospect, ProspectStage } from '@/lib/types';
 import { ProspectIdentity } from './ProspectIdentity';
@@ -17,11 +18,14 @@ interface ProspectPipelineTabProps {
 }
 
 const COLUMN_LIMIT = 50; // hard cap per column for paint performance
+const COLUMN_INITIAL_VISIBLE = 8; // show this many before "Mostrar más" expander
 const CLOSED_LIMIT = 100;
 
 export function ProspectPipelineTab({ onOpenProspect, onAddProspect }: ProspectPipelineTabProps) {
   const { firestore } = useFirebase();
   const [closedExpanded, setClosedExpanded] = useState(false);
+  const [search, setSearch] = useState('');
+  const [expandedStages, setExpandedStages] = useState<Set<ProspectStage>>(new Set());
 
   const prospectsQuery = useMemoFirebase(
     () => firestore
@@ -50,6 +54,23 @@ export function ProspectPipelineTab({ onOpenProspect, onAddProspect }: ProspectP
   const { data: prospects, isLoading } = useCollection<Prospect>(prospectsQuery);
   const { data: closedProspects } = useCollection<Prospect>(closedQuery);
 
+  // Accent-insensitive search across name + city + state + industry + contacts.
+  const stripAccents = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const matchesSearch = useMemo(() => {
+    const needle = stripAccents(search.trim().toLowerCase());
+    return (p: Prospect) => {
+      if (!needle) return true;
+      const hay = stripAccents([
+        p.companyName,
+        p.location?.city,
+        p.location?.state,
+        p.industry,
+        ...(p.contacts || []).flatMap(c => [c.name, c.role, c.email]),
+      ].filter(Boolean).join(' ').toLowerCase());
+      return hay.includes(needle);
+    };
+  }, [search]);
+
   const byStage = useMemo(() => {
     const map = new Map<ProspectStage, Prospect[]>();
     for (const stage of ACTIVE_PROSPECT_STAGES) map.set(stage, []);
@@ -57,6 +78,7 @@ export function ProspectPipelineTab({ onOpenProspect, onAddProspect }: ProspectP
     map.set('closed_lost', []);
     if (prospects) {
       for (const p of prospects) {
+        if (!matchesSearch(p)) continue;
         if (ACTIVE_PROSPECT_STAGES.includes(p.stage)) {
           const arr = map.get(p.stage)!;
           if (arr.length < COLUMN_LIMIT) arr.push(p);
@@ -65,13 +87,22 @@ export function ProspectPipelineTab({ onOpenProspect, onAddProspect }: ProspectP
     }
     if (closedProspects) {
       for (const p of closedProspects) {
+        if (!matchesSearch(p)) continue;
         if (p.stage === 'closed_won' || p.stage === 'closed_lost') {
           map.get(p.stage)!.push(p);
         }
       }
     }
     return map;
-  }, [prospects, closedProspects]);
+  }, [prospects, closedProspects, matchesSearch]);
+
+  const toggleStageExpanded = (stage: ProspectStage) => {
+    setExpandedStages(prev => {
+      const next = new Set(prev);
+      if (next.has(stage)) next.delete(stage); else next.add(stage);
+      return next;
+    });
+  };
 
   if (isLoading) {
     return (
@@ -99,6 +130,17 @@ export function ProspectPipelineTab({ onOpenProspect, onAddProspect }: ProspectP
 
   return (
     <div className="space-y-4">
+      {/* Search bar */}
+      <div className="relative max-w-md">
+        <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+        <Input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Buscar por empresa, ciudad, contacto…"
+          className="pl-8 h-9"
+        />
+      </div>
+
       {/* 5 active columns */}
       <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-3">
         {ACTIVE_PROSPECT_STAGES.map((stage) => (
@@ -108,12 +150,13 @@ export function ProspectPipelineTab({ onOpenProspect, onAddProspect }: ProspectP
             prospects={byStage.get(stage) ?? []}
             onOpenProspect={onOpenProspect}
             onAddProspect={stage === 'cold' ? onAddProspect : undefined}
-            ghostCount={onlyOneCold && stage === 'cold' ? 0 : 0}
+            expanded={expandedStages.has(stage)}
+            onToggleExpanded={() => toggleStageExpanded(stage)}
           />
         ))}
       </div>
 
-      {onlyOneCold && (
+      {onlyOneCold && !search && (
         <p className="text-xs text-muted-foreground italic text-center">
           Agrega más prospectos para ver el embudo lleno.
         </p>
@@ -152,14 +195,21 @@ interface PipelineColumnProps {
   prospects: Prospect[];
   onOpenProspect: (id: string) => void;
   onAddProspect?: () => void;
-  ghostCount?: number;
+  expanded: boolean;
+  onToggleExpanded: () => void;
 }
 
-function PipelineColumn({ stage, prospects, onOpenProspect, onAddProspect }: PipelineColumnProps) {
+function PipelineColumn({
+  stage, prospects, onOpenProspect, onAddProspect, expanded, onToggleExpanded,
+}: PipelineColumnProps) {
+  const visibleCount = expanded ? prospects.length : Math.min(prospects.length, COLUMN_INITIAL_VISIBLE);
+  const hidden = prospects.length - visibleCount;
+  const visible = prospects.slice(0, visibleCount);
+
   return (
     <div className={cn('rounded-lg border bg-card border-t-2 flex flex-col min-h-[200px]', stageColumnAccent(stage))}>
-      <div className="px-3 py-2 border-b flex items-center justify-between">
-        <div className="flex items-center gap-2">
+      <div className="px-2.5 py-1.5 border-b flex items-center justify-between">
+        <div className="flex items-center gap-1.5">
           <span className={cn('inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-medium', stageBadgeClasses(stage))}>
             {stageLabel(stage)}
           </span>
@@ -176,20 +226,38 @@ function PipelineColumn({ stage, prospects, onOpenProspect, onAddProspect }: Pip
           </button>
         )}
       </div>
-      <div className="p-2 space-y-2 flex-1 overflow-y-auto">
+      <div className="p-1.5 space-y-1.5 flex-1 overflow-y-auto">
         {prospects.length === 0 ? (
           <p className="text-[11px] text-muted-foreground/70 italic text-center py-3">vacío</p>
         ) : (
-          prospects.map((p) => (
+          visible.map((p) => (
             <button
               key={p.id}
               type="button"
               onClick={() => p.id && onOpenProspect(p.id)}
-              className="w-full text-left rounded-md border bg-background hover:bg-muted/40 transition-colors p-2.5"
+              className="w-full text-left rounded-md border bg-background hover:bg-muted/40 transition-colors px-2 py-1.5"
             >
               <ProspectIdentity prospect={p} />
             </button>
           ))
+        )}
+        {hidden > 0 && (
+          <button
+            type="button"
+            onClick={onToggleExpanded}
+            className="w-full text-[11px] text-muted-foreground hover:text-foreground py-1.5 hover:bg-muted/30 rounded transition-colors"
+          >
+            Mostrar {hidden} más ↓
+          </button>
+        )}
+        {expanded && prospects.length > COLUMN_INITIAL_VISIBLE && (
+          <button
+            type="button"
+            onClick={onToggleExpanded}
+            className="w-full text-[11px] text-muted-foreground hover:text-foreground py-1.5 hover:bg-muted/30 rounded transition-colors"
+          >
+            Mostrar menos ↑
+          </button>
         )}
       </div>
     </div>
