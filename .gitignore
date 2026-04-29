@@ -45,7 +45,13 @@ next-env.d.ts
 
 # firebase
 firebase-debug.log
+firebase-debug*.log
 firestore-debug.log
+firestore-debug*.log
+.firebase/
+
+# ad-hoc probe scripts (one-off Firestore explorations, never shipped)
+scripts/probe-*.ts
 
 # cloud functions
 functions/node_modules/
