@@ -294,7 +294,6 @@ export interface PurchaseOrder {
   sentAt?: string;           // ISO — when PO was sent to supplier
   sentTo?: string;           // supplier email at send time
   confirmedAt?: string;      // ISO — when supplier confirmed
-  confirmToken?: string;     // signed JWT payload hash; server-validated
   paidAt?: string;           // ISO-8601 — set when status transitions to 'paid'
 }
 

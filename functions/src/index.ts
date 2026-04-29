@@ -1193,7 +1193,6 @@ export const sendPurchaseOrderEmail = onCall(
       status: 'sent',
       sentAt: new Date().toISOString(),
       sentTo: supplier.email,
-      confirmToken: token,
       confirmNonce: nonce,
     });
 
