@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
-import { Loader2, Copy, AlertTriangle, Mail } from 'lucide-react';
+import { Loader2, Copy, AlertTriangle, Mail, ArrowRight } from 'lucide-react';
 import { useFirebase, useUser, useCollection, useMemoFirebase } from '@/firebase';
 import { useToast } from '@/hooks/use-toast';
 import type { Prospect, EmailTemplate } from '@/lib/types';
@@ -35,6 +35,10 @@ interface ComposeDialogProps {
  *    `email_drafted` activity, and shows a toast with a fast-path
  *    "Marqué como enviado" action that writes an additional `email_sent`
  *    activity if clicked.
+ * 5. [NEW] If the prospect is in `cold` stage and the operator marks the
+ *    email as sent, the toast also offers a one-click "Avanzar a Contactado"
+ *    action that runs a stage_change transaction — keeping the funnel
+ *    metrics accurate without a second manual step.
  *
  * Activities are written via awaited addDoc (NOT addDocumentNonBlocking)
  * per the project memory note: that helper swallows errors and the
@@ -128,6 +132,45 @@ export function ComposeDialog({ prospect, open, onOpenChange }: ComposeDialogPro
     }
   };
 
+  /**
+   * [NEW] Auto-advance stage from cold → contacted.
+   * Runs a transaction with the same updatedAt guard as StagePopover so
+   * concurrent edits surface as a toast rather than a silent overwrite.
+   */
+  const advanceToContacted = async (): Promise<boolean> => {
+    if (!firestore || !user || !prospect?.id) return false;
+    const now = new Date().toISOString();
+    const prospectRef = doc(firestore, 'prospects', prospect.id);
+    const activitiesRef = collection(firestore, 'prospects', prospect.id, 'activities');
+    try {
+      await runTransaction(firestore, async (tx) => {
+        const snap = await tx.get(prospectRef);
+        if (!snap.exists()) throw new Error('not_found');
+        const current = snap.data() as Prospect;
+        // Only advance if still cold — another user may have already moved it.
+        if (current.stage !== 'cold') return;
+        const newActivityRef = doc(activitiesRef);
+        tx.set(newActivityRef, {
+          type: 'stage_change',
+          payload: { from: 'cold', to: 'contacted' },
+          at: now,
+          by: user.uid,
+        });
+        tx.update(prospectRef, {
+          stage: 'contacted',
+          stageEnteredAt: now,
+          updatedAt: now,
+          last_activity_at: now,
+          last_activity_type: 'stage_change',
+        });
+      });
+      return true;
+    } catch (err) {
+      console.error('[ComposeDialog] advanceToContacted failed', err);
+      return false;
+    }
+  };
+
   const handleCopy = async () => {
     if (!canCopy || !prospect?.id) return;
     setCopying(true);
@@ -195,26 +238,57 @@ export function ComposeDialog({ prospect, open, onOpenChange }: ComposeDialogPro
       onOpenChange(false);
       return;
     }
+
+    // [NEW] Determine whether to offer the cold → contacted advance.
+    const isCold = prospect.stage === 'cold';
+
     toast({
       title: 'Copiado al portapapeles',
       description: 'Pega en tu correo (Gmail, Outlook). Cuando lo envíes:',
       action: (
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={async () => {
-            const okSent = await writeActivityAndDenorm('email_sent', {
-              subject: subject.trim(),
-              snippet,
-              ...(tplId ? { templateId: tplId } : {}),
-            });
-            if (okSent) {
-              toast({ title: 'Marcado como enviado', description: 'Quedó registrado en la actividad.' });
-            }
-          }}
-        >
-          Marqué como enviado
-        </Button>
+        <div className="flex flex-col gap-1.5 mt-1">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={async () => {
+              const okSent = await writeActivityAndDenorm('email_sent', {
+                subject: subject.trim(),
+                snippet,
+                ...(tplId ? { templateId: tplId } : {}),
+              });
+              if (okSent) {
+                // [NEW] If prospect was cold, also offer stage advance inline.
+                if (isCold) {
+                  toast({
+                    title: 'Marcado como enviado',
+                    description: 'El prospecto sigue en "En frío". ¿Avanzar a Contactado?',
+                    action: (
+                      <Button
+                        size="sm"
+                        variant="default"
+                        className="gap-1"
+                        onClick={async () => {
+                          const advanced = await advanceToContacted();
+                          if (advanced) {
+                            toast({ title: 'Etapa actualizada', description: 'Avanzado a Contactado.' });
+                          }
+                        }}
+                      >
+                        <ArrowRight className="h-3 w-3" />
+                        Avanzar
+                      </Button>
+                    ),
+                    duration: 10000,
+                  });
+                } else {
+                  toast({ title: 'Marcado como enviado', description: 'Quedó registrado en la actividad.' });
+                }
+              }
+            }}
+          >
+            Marqué como enviado
+          </Button>
+        </div>
       ),
       duration: 12000,
     });

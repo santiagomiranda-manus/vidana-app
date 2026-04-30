@@ -82,6 +82,13 @@ export function MarcarGanadoDialog({ prospect, open, onOpenChange }: MarcarGanad
         };
         if (selectedId) updates.linkedCompanyId = selectedId;
         tx.update(prospectRef, updates);
+
+        // [NEW] Bi-directional link: write prospectId back to the company document
+        // so the operations team can navigate from a tenant back to its sales history.
+        if (selectedId && prospect.id) {
+          const companyRef = doc(firestore, 'companies', selectedId);
+          tx.update(companyRef, { prospectId: prospect.id });
+        }
       });
       toast({ title: '¡Ganado!', description: prospect.companyName });
       onOpenChange(false);

@@ -51,6 +51,8 @@ export type Company = {
     closedGateEnabled?: boolean;     // default true — block order submit when restaurant is closed
     portalDisabledScreen?: boolean;  // default true — render disabled screen when orderPortalEnabled === false
   };
+  // CRM reverse-link: set when the company was created from a closed_won prospect
+  prospectId?: string;
 };
 
 export interface RfidDevice {

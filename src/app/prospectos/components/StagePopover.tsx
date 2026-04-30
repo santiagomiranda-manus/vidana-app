@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { ChevronDown, Trophy, XCircle, Loader2 } from 'lucide-react';
+import { ChevronDown, Trophy, XCircle, Loader2, UserX } from 'lucide-react';
 import { runTransaction, doc, collection } from 'firebase/firestore';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Button } from '@/components/ui/button';
@@ -29,7 +29,31 @@ interface StagePopoverProps {
  * Stage change is committed inside `runTransaction` with an `updatedAt`
  * guard so concurrent edits surface as a toast instead of a silent
  * last-write-wins overwrite.
+ *
+ * [NEW] Contact guard: advancing to `discovery` or `proposal` requires
+ * at least one contact with a real email address. If the guard fails,
+ * the transition is blocked and a descriptive toast is shown instead of
+ * writing to Firestore. This keeps funnel data meaningful — a prospect
+ * in discovery without a contact is a data-quality gap, not a real lead.
  */
+
+/** Stages that require a real contact email before advancing. */
+const CONTACT_REQUIRED_STAGES: ReadonlySet<ProspectStage> = new Set([
+  'discovery',
+  'proposal',
+  'negotiation',
+]);
+
+/** Returns true if the prospect has at least one contact with a real email. */
+function hasRealContactEmail(prospect: Prospect): boolean {
+  return !!prospect.contacts?.some(c => {
+    const e = c.email?.trim();
+    if (!e) return false;
+    if (e.startsWith('(') || e.toLowerCase().includes('formato')) return false;
+    return /@/.test(e);
+  });
+}
+
 export function StagePopover({
   prospect,
   size = 'compact',
@@ -50,6 +74,20 @@ export function StagePopover({
       setOpen(false);
       return;
     }
+
+    // [NEW] Contact guard — block advancement to deep funnel stages without
+    // a verified contact email. Show a helpful, actionable toast.
+    if (CONTACT_REQUIRED_STAGES.has(target) && !hasRealContactEmail(prospect)) {
+      setOpen(false);
+      toast({
+        variant: 'destructive',
+        title: 'Contacto requerido',
+        description: `Para avanzar a "${stageLabel(target)}" agrega al menos un contacto con email real en la pestaña Resumen.`,
+        duration: 7000,
+      });
+      return;
+    }
+
     setPendingStage(target);
     setOpen(false);
 
@@ -123,12 +161,13 @@ export function StagePopover({
           <ChevronDown className="h-3 w-3 opacity-60" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-56 p-1" align="end">
+      <PopoverContent className="w-64 p-1" align="end">
         <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70 px-2 pt-1.5 pb-1">
           Etapa activa
         </div>
         {ACTIVE_PROSPECT_STAGES.map((stage) => {
           const isCurrent = stage === prospect.stage;
+          const needsContact = CONTACT_REQUIRED_STAGES.has(stage) && !hasRealContactEmail(prospect);
           return (
             <button
               key={stage}
@@ -145,6 +184,14 @@ export function StagePopover({
                 {stageLabel(stage)}
               </span>
               {isCurrent && <span className="ml-auto text-[10px] text-muted-foreground">actual</span>}
+              {!isCurrent && needsContact && (
+                <span
+                  className="ml-auto"
+                  title="Requiere contacto con email"
+                >
+                  <UserX className="h-3 w-3 text-amber-500" />
+                </span>
+              )}
             </button>
           );
         })}

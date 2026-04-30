@@ -12,7 +12,7 @@ import { Textarea } from '@/components/ui/textarea';
 import {
   Select, SelectTrigger, SelectValue, SelectContent, SelectItem,
 } from '@/components/ui/select';
-import { Loader2, Info } from 'lucide-react';
+import { Loader2, Info, Sparkles } from 'lucide-react';
 import { useFirebase, useUser } from '@/firebase';
 import { useToast } from '@/hooks/use-toast';
 import type { EmailTemplate, ProspectStage } from '@/lib/types';
@@ -28,6 +28,9 @@ interface EmailTemplateFormDialogProps {
   template?: EmailTemplate | null; // undefined → create mode
   onSaved: (id: string) => void;
 }
+
+// Keys that come from AI enrichment — shown with a special badge
+const AI_PLACEHOLDER_KEYS = new Set(['aiSummary', 'competitor', 'priority', 'size']);
 
 export function EmailTemplateFormDialog({
   open, onOpenChange, template, onSaved,
@@ -100,6 +103,10 @@ export function EmailTemplateFormDialog({
     }
   };
 
+  // Separate placeholders into basic and AI-enriched groups for display
+  const basicPlaceholders = AVAILABLE_PLACEHOLDERS.filter(p => !AI_PLACEHOLDER_KEYS.has(p.key));
+  const aiPlaceholders = AVAILABLE_PLACEHOLDERS.filter(p => AI_PLACEHOLDER_KEYS.has(p.key));
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
@@ -164,28 +171,62 @@ export function EmailTemplateFormDialog({
             />
           </div>
 
-          <div className="rounded-md border bg-muted/30 p-3 space-y-2">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70">
-              Variables disponibles
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              {AVAILABLE_PLACEHOLDERS.map((p) => {
-                const used = detectedPlaceholders.includes(p.key);
-                return (
-                  <span
-                    key={p.key}
-                    title={p.help}
-                    className={`text-[11px] px-1.5 py-0.5 rounded ${
-                      used
-                        ? 'bg-primary/10 text-primary font-medium'
-                        : 'bg-background border text-muted-foreground'
-                    }`}
-                  >
-                    {`{{${p.key}}}`}
-                  </span>
-                );
-              })}
+          {/* ── Placeholder palette ─────────────────────────────────────── */}
+          <div className="rounded-md border bg-muted/30 p-3 space-y-3">
+            {/* Basic placeholders */}
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70 mb-1.5">
+                Variables básicas
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {basicPlaceholders.map((p) => {
+                  const used = detectedPlaceholders.includes(p.key);
+                  return (
+                    <span
+                      key={p.key}
+                      title={p.help}
+                      className={`text-[11px] px-1.5 py-0.5 rounded cursor-default ${
+                        used
+                          ? 'bg-primary/10 text-primary font-medium'
+                          : 'bg-background border text-muted-foreground'
+                      }`}
+                    >
+                      {`{{${p.key}}}`}
+                    </span>
+                  );
+                })}
+              </div>
             </div>
+
+            {/* AI-enriched placeholders */}
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70 mb-1.5 flex items-center gap-1">
+                <Sparkles className="h-3 w-3 text-violet-500" />
+                Variables de enriquecimiento IA
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {aiPlaceholders.map((p) => {
+                  const used = detectedPlaceholders.includes(p.key);
+                  return (
+                    <span
+                      key={p.key}
+                      title={p.help}
+                      className={`text-[11px] px-1.5 py-0.5 rounded cursor-default ${
+                        used
+                          ? 'bg-violet-100 text-violet-700 font-medium ring-1 ring-violet-200'
+                          : 'bg-background border border-violet-200 text-violet-500'
+                      }`}
+                    >
+                      {`{{${p.key}}}`}
+                    </span>
+                  );
+                })}
+              </div>
+              <p className="text-[10px] text-muted-foreground mt-1.5">
+                Estas variables solo se resuelven si el prospecto tiene datos de enriquecimiento de IA.
+              </p>
+            </div>
+
             {unknownDetected.length > 0 && (
               <div className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-1.5 flex items-start gap-1.5">
                 <Info className="h-3.5 w-3.5 mt-0.5 shrink-0" />

@@ -1,11 +1,11 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState, useCallback } from 'react';
 import Link from 'next/link';
-import { collection, query, where, limit } from 'firebase/firestore';
+import { collection, query, where, limit, doc, addDoc, runTransaction } from 'firebase/firestore';
 import { differenceInCalendarDays, parseISO, isToday, isPast } from 'date-fns';
-import { Clock, Mail, Phone, Users, ArrowRight, CheckCircle2, AlertTriangle, Target } from 'lucide-react';
-import { useFirebase, useCollection, useMemoFirebase } from '@/firebase';
+import { Clock, Mail, CheckCircle2, AlertTriangle, Target, X } from 'lucide-react';
+import { useFirebase, useCollection, useMemoFirebase, useUser } from '@/firebase';
 import type { Prospect } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -22,9 +22,19 @@ import { cn } from '@/lib/utils';
  *
  * Admin-tier only — caller (selection/page.tsx) is responsible for
  * gating render based on isAdminRole().
+ *
+ * [NEW] Dismiss button: each row has an ✕ button that logs a `follow_up`
+ * activity with dueAt = now (effectively clearing the nudge) and resets
+ * `nextActionAt` on the prospect document. This lets operators say
+ * "I handled this" without navigating to the full CRM page.
  */
 export function ProximasAccionesWidget() {
   const { firestore } = useFirebase();
+  const { user } = useUser();
+  // Track which prospect IDs have been dismissed locally so the row
+  // disappears immediately without waiting for a Firestore round-trip.
+  const [dismissed, setDismissed] = useState<Set<string>>(new Set());
+  const [dismissing, setDismissing] = useState<Set<string>>(new Set());
 
   // Pull all non-archived prospects (capped). We partition + sort client-side
   // because the three nudge buckets each apply different filters. Doing one
@@ -43,7 +53,50 @@ export function ProximasAccionesWidget() {
 
   const { data: prospects, isLoading } = useCollection<Prospect>(prospectsQuery);
 
-  const items = useMemo(() => buildNudges(prospects ?? []), [prospects]);
+  const items = useMemo(
+    () => buildNudges(prospects ?? []).filter(it => !dismissed.has(it.prospect.id ?? '')),
+    [prospects, dismissed],
+  );
+
+  /**
+   * [NEW] Dismiss a nudge by writing a `follow_up` activity with dueAt = now
+   * and clearing `nextActionAt` on the parent document.
+   */
+  const handleDismiss = useCallback(async (prospect: Prospect, e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!firestore || !user || !prospect.id) return;
+    const id = prospect.id;
+    setDismissing(prev => new Set(prev).add(id));
+    const now = new Date().toISOString();
+    try {
+      await addDoc(
+        collection(firestore, 'prospects', id, 'activities'),
+        {
+          type: 'follow_up',
+          payload: { dueAt: now, note: 'Marcado como atendido desde el tablero.' },
+          at: now,
+          by: user.uid,
+        },
+      );
+      const prospectRef = doc(firestore, 'prospects', id);
+      await runTransaction(firestore, async (tx) => {
+        const snap = await tx.get(prospectRef);
+        if (!snap.exists()) return;
+        tx.update(prospectRef, {
+          nextActionAt: null,
+          last_activity_at: now,
+          last_activity_type: 'follow_up',
+          updatedAt: now,
+        });
+      });
+      setDismissed(prev => new Set(prev).add(id));
+    } catch (err) {
+      console.error('[ProximasAccionesWidget] dismiss failed', err);
+    } finally {
+      setDismissing(prev => { const s = new Set(prev); s.delete(id); return s; });
+    }
+  }, [firestore, user]);
 
   if (isLoading) {
     return (
@@ -82,25 +135,44 @@ export function ProximasAccionesWidget() {
         </div>
       ) : (
         <ul className="divide-y">
-          {items.slice(0, 5).map((it) => (
-            <li key={it.prospect.id}>
-              <Link
-                href={`/prospectos?id=${it.prospect.id}`}
-                className="flex items-center justify-between gap-3 px-4 py-2.5 hover:bg-muted/40 transition-colors"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <NudgeIcon kind={it.kind} />
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium truncate">{it.prospect.companyName}</p>
-                    <p className="text-[11px] text-muted-foreground truncate">{it.prospect.location?.city}</p>
+          {items.slice(0, 5).map((it) => {
+            const pid = it.prospect.id ?? '';
+            const isDismissing = dismissing.has(pid);
+            return (
+              <li key={pid} className="group relative">
+                <Link
+                  href={`/prospectos?id=${pid}`}
+                  className="flex items-center justify-between gap-3 px-4 py-2.5 hover:bg-muted/40 transition-colors pr-10"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <NudgeIcon kind={it.kind} />
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium truncate">{it.prospect.companyName}</p>
+                      <p className="text-[11px] text-muted-foreground truncate">{it.prospect.location?.city}</p>
+                    </div>
                   </div>
-                </div>
-                <span className={cn('text-[11px] shrink-0 font-medium', it.urgency === 'overdue' ? 'text-amber-700' : 'text-muted-foreground')}>
-                  {it.label}
-                </span>
-              </Link>
-            </li>
-          ))}
+                  <span className={cn('text-[11px] shrink-0 font-medium', it.urgency === 'overdue' ? 'text-amber-700' : 'text-muted-foreground')}>
+                    {it.label}
+                  </span>
+                </Link>
+                {/* [NEW] Dismiss button */}
+                <button
+                  type="button"
+                  title="Marcar como atendido"
+                  disabled={isDismissing}
+                  onClick={(e) => handleDismiss(it.prospect, e)}
+                  className={cn(
+                    'absolute right-2 top-1/2 -translate-y-1/2 h-6 w-6 rounded flex items-center justify-center',
+                    'text-muted-foreground hover:text-foreground hover:bg-muted transition-colors',
+                    'opacity-0 group-hover:opacity-100 focus:opacity-100',
+                    isDismissing && 'opacity-50 cursor-wait',
+                  )}
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
 
