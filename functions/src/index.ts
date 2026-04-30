@@ -1264,3 +1264,34 @@ export const confirmPurchaseOrder = onRequest(
     }
   }
 );
+
+// ─── CRM: sync closed_won prospect → company reverse-link ────────────────────
+// When a prospect transitions to closed_won and has a linkedCompanyId, write
+// prospectId back to companies/{linkedCompanyId}. This is done server-side
+// because /companies requires isUserAdmin (strict role === 'admin') in
+// Firestore rules, while the CRM is accessible to isAdminLevel roles (coo,
+// ceo, finanzas, accionista). A Cloud Function runs as admin and bypasses
+// client-facing rules entirely.
+export const onProspectStageWin = onDocumentUpdated(
+  'prospects/{prospectId}',
+  async (event) => {
+    const before = event.data?.before.data();
+    const after  = event.data?.after.data();
+    if (!before || !after) return;
+
+    const becameWon = before.stage !== 'closed_won' && after.stage === 'closed_won';
+    if (!becameWon || !after.linkedCompanyId) return;
+
+    const prospectId = event.params.prospectId;
+    try {
+      await getFirestore()
+        .doc(`companies/${after.linkedCompanyId}`)
+        .update({ prospectId });
+      console.log(`[onProspectStageWin] Linked prospect ${prospectId} → company ${after.linkedCompanyId}`);
+    } catch (e) {
+      // Non-fatal: the prospect is already closed_won; the reverse-link is
+      // a convenience pointer, not a critical write.
+      console.error(`[onProspectStageWin] Failed to update company ${after.linkedCompanyId}:`, e);
+    }
+  },
+);

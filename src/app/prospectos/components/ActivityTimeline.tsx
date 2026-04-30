@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import { collection, query, orderBy } from 'firebase/firestore';
 import { format, parseISO, isToday, isYesterday, differenceInCalendarDays } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { Mail, Phone, Users, StickyNote, ArrowRight, Clock, Sparkles, FileText } from 'lucide-react';
+import { Mail, Phone, Users, StickyNote, ArrowRight, Clock, Sparkles, FileText, BellOff } from 'lucide-react';
 import { useFirebase, useCollection, useMemoFirebase } from '@/firebase';
 import type { ProspectActivity, ProspectActivityType } from '@/lib/types';
 import { stageLabel } from './stage-styles';
@@ -23,6 +23,7 @@ const TYPE_VISUAL: Record<ProspectActivityType, { icon: React.ComponentType<{ cl
   call:           { icon: Phone,        tint: 'bg-indigo-100 text-indigo-700' },
   meeting:        { icon: Users,        tint: 'bg-emerald-100 text-emerald-700' },
   follow_up:      { icon: Clock,        tint: 'bg-amber-100 text-amber-700' },
+  snoozed:        { icon: BellOff,      tint: 'bg-sky-100 text-sky-700' },
 };
 
 function dateGroupLabel(d: Date): string {

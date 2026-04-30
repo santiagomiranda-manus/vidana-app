@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { collection, doc, runTransaction } from 'firebase/firestore';
+import { fromZonedTime } from 'date-fns-tz';
 import {
   Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetFooter,
 } from '@/components/ui/sheet';
@@ -21,19 +22,23 @@ interface MarcarPerdidoSheetProps {
   onOpenChange: (open: boolean) => void;
 }
 
+const APP_TZ = 'America/Mexico_City';
+
 /**
  * Close-lost flow.
  *
  * [NEW] Snooze / Recycle feature:
  * When the operator selects "Timing" as the lost reason, a date picker
  * appears asking "¿Cuándo retomar?" If a date is set, the prospect is
- * marked `closed_lost` as normal BUT also gets a `nextActionAt` set to
- * that date. The `ProximasAccionesWidget` on /selection will surface it
- * again when the date arrives, so warm leads aren't forgotten in the
- * closed tray.
+ * NOT moved to closed_lost — snooze ≠ lost. Instead:
+ *   - The stage stays as-is
+ *   - nextActionAt is set to 9 AM MX on the chosen date (TZ-correct via
+ *     fromZonedTime so the Firestore timestamp is never off by a day)
+ *   - A 'snoozed' activity is written for timeline transparency
+ *   - ProximasAccionesWidget will surface the prospect on that date
  *
- * The snooze date is also recorded in `lostNotes` for transparency in
- * the activity timeline.
+ * If the operator picks a different reason, the normal close-lost flow
+ * runs unchanged.
  */
 export function MarcarPerdidoSheet({ prospect, open, onOpenChange }: MarcarPerdidoSheetProps) {
   const [reason, setReason] = useState<ProspectLostReason | null>(null);
@@ -55,55 +60,66 @@ export function MarcarPerdidoSheet({ prospect, open, onOpenChange }: MarcarPerdi
     const prospectRef = doc(firestore, 'prospects', prospect.id);
     const activitiesRef = collection(firestore, 'prospects', prospect.id, 'activities');
 
+    // Snooze path: timing reason + date chosen → do NOT close the prospect.
+    // Keep the current stage; only set nextActionAt and write a snoozed activity.
+    const isSnoozePath = showSnooze && !!snoozeDate;
+
     try {
       await runTransaction(firestore, async (tx) => {
         const snap = await tx.get(prospectRef);
         if (!snap.exists()) throw new Error('not_found');
         const current = snap.data() as Prospect;
         if (current.updatedAt !== expectedUpdatedAt) throw new Error('conflict');
-        const fromStage = current.stage;
         const newActivityRef = doc(activitiesRef);
 
-        // Build notes string — include snooze date if set
-        let finalNotes = notes.trim();
-        if (showSnooze && snoozeDate) {
-          const snoozeDateFormatted = new Date(snoozeDate).toLocaleDateString('es-MX', {
-            year: 'numeric', month: 'long', day: 'numeric',
+        if (isSnoozePath) {
+          // Bug fix: snooze ≠ lost. Stage stays unchanged.
+          // Bug fix: anchor to 9 AM Mexico City to avoid UTC midnight date shift.
+          const nextActionAt = fromZonedTime(`${snoozeDate}T09:00:00`, APP_TZ).toISOString();
+
+          tx.set(newActivityRef, {
+            type: 'snoozed',
+            payload: { until: nextActionAt, note: notes.trim() || null },
+            at: now,
+            by: user.uid,
           });
-          const snoozeNote = `Pospuesto para retomar el ${snoozeDateFormatted}.`;
-          finalNotes = finalNotes ? `${finalNotes}\n\n${snoozeNote}` : snoozeNote;
+
+          tx.update(prospectRef, {
+            nextActionAt,
+            updatedAt: now,
+            last_activity_at: now,
+            last_activity_type: 'snoozed',
+          });
+        } else {
+          // Normal close-lost path — unchanged.
+          const fromStage = current.stage;
+          tx.set(newActivityRef, {
+            type: 'stage_change',
+            payload: { from: fromStage, to: 'closed_lost' },
+            at: now,
+            by: user.uid,
+          });
+
+          const updates: Record<string, any> = {
+            stage: 'closed_lost',
+            stageEnteredAt: now,
+            lostReason: reason,
+            updatedAt: now,
+            last_activity_at: now,
+            last_activity_type: 'stage_change',
+          };
+          const finalNotes = notes.trim();
+          if (finalNotes) updates.lostNotes = finalNotes;
+          tx.update(prospectRef, updates);
         }
-
-        tx.set(newActivityRef, {
-          type: 'stage_change',
-          payload: { from: fromStage, to: 'closed_lost' },
-          at: now,
-          by: user.uid,
-        });
-
-        const updates: Record<string, any> = {
-          stage: 'closed_lost',
-          stageEnteredAt: now,
-          lostReason: reason,
-          updatedAt: now,
-          last_activity_at: now,
-          last_activity_type: 'stage_change',
-        };
-        if (finalNotes) updates.lostNotes = finalNotes;
-
-        // [NEW] Snooze: set nextActionAt so the dashboard widget resurfaces
-        // this prospect when the timing window opens.
-        if (showSnooze && snoozeDate) {
-          updates.nextActionAt = new Date(snoozeDate).toISOString();
-        }
-
-        tx.update(prospectRef, updates);
       });
 
-      const snoozeMsg = showSnooze && snoozeDate
-        ? ` Se recordará el ${new Date(snoozeDate).toLocaleDateString('es-MX', { month: 'short', day: 'numeric', year: 'numeric' })}.`
-        : '';
-      toast({ title: 'Marcado como perdido', description: `${prospect.companyName}.${snoozeMsg}` });
+      if (isSnoozePath) {
+        const formatted = new Date(snoozeDate).toLocaleDateString('es-MX', { month: 'short', day: 'numeric', year: 'numeric' });
+        toast({ title: 'Prospecto pospuesto', description: `${prospect.companyName} reaparecerá el ${formatted}.` });
+      } else {
+        toast({ title: 'Marcado como perdido', description: prospect.companyName });
+      }
       onOpenChange(false);
       setReason(null);
       setNotes('');
@@ -112,7 +128,7 @@ export function MarcarPerdidoSheet({ prospect, open, onOpenChange }: MarcarPerdi
       const msg = err instanceof Error ? err.message : 'unknown';
       toast({
         variant: 'destructive',
-        title: msg === 'conflict' ? 'Cambio en conflicto' : 'No se pudo marcar como perdido',
+        title: msg === 'conflict' ? 'Cambio en conflicto' : 'No se pudo completar la acción',
         description: msg === 'conflict'
           ? 'Otro usuario actualizó este prospecto. Refresca para ver el estado actual.'
           : 'Inténtalo de nuevo.',
@@ -214,7 +230,7 @@ export function MarcarPerdidoSheet({ prospect, open, onOpenChange }: MarcarPerdi
             variant="secondary"
           >
             {submitting && <Loader2 className="mr-2 h-3 w-3 animate-spin" />}
-            {showSnooze && snoozeDate ? 'Marcar como perdido y posponer' : 'Marcar como perdido'}
+            {isSnoozePath ? 'Posponer' : 'Marcar como perdido'}
           </Button>
         </SheetFooter>
       </SheetContent>

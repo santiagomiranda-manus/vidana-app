@@ -82,13 +82,10 @@ export function MarcarGanadoDialog({ prospect, open, onOpenChange }: MarcarGanad
         };
         if (selectedId) updates.linkedCompanyId = selectedId;
         tx.update(prospectRef, updates);
-
-        // [NEW] Bi-directional link: write prospectId back to the company document
-        // so the operations team can navigate from a tenant back to its sales history.
-        if (selectedId && prospect.id) {
-          const companyRef = doc(firestore, 'companies', selectedId);
-          tx.update(companyRef, { prospectId: prospect.id });
-        }
+        // NOTE: the reverse-link (companies/{id}.prospectId) is written by the
+        // onProspectStageWin Cloud Function trigger, NOT here. Writing to
+        // /companies from the client would fail for non-admin roles (coo, ceo, etc.)
+        // because companies/* requires isUserAdmin (strict role === 'admin').
       });
       toast({ title: '¡Ganado!', description: prospect.companyName });
       onOpenChange(false);

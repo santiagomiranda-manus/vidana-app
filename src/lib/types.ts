@@ -583,7 +583,8 @@ export type ProspectActivityType =
   | 'email_sent'
   | 'call'
   | 'meeting'
-  | 'follow_up';
+  | 'follow_up'
+  | 'snoozed';
 
 export type ProspectActivity =
   | { id?: string; type: 'created';        payload: Record<string, never>;                                                          at: string; by: string }
@@ -593,7 +594,8 @@ export type ProspectActivity =
   | { id?: string; type: 'email_sent';     payload: { subject: string; snippet: string; templateId?: string };                      at: string; by: string }
   | { id?: string; type: 'call';           payload: { summary: string; durationMin?: number };                                      at: string; by: string }
   | { id?: string; type: 'meeting';        payload: { summary: string; durationMin?: number };                                      at: string; by: string }
-  | { id?: string; type: 'follow_up';      payload: { dueAt: string; note?: string };                                               at: string; by: string };
+  | { id?: string; type: 'follow_up';      payload: { dueAt: string; note?: string };                                               at: string; by: string }
+  | { id?: string; type: 'snoozed';        payload: { until: string; note?: string | null };                                         at: string; by: string };
 
 export interface Prospect {
   id?: string;
