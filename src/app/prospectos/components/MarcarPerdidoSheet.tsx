@@ -2,7 +2,9 @@
 
 import { useState } from 'react';
 import { collection, doc, runTransaction } from 'firebase/firestore';
-import { fromZonedTime } from 'date-fns-tz';
+import { fromZonedTime, formatInTimeZone } from 'date-fns-tz';
+import { es } from 'date-fns/locale';
+import { parseISO } from 'date-fns';
 import {
   Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetFooter,
 } from '@/components/ui/sheet';
@@ -51,6 +53,20 @@ export function MarcarPerdidoSheet({ prospect, open, onOpenChange }: MarcarPerdi
   const { toast } = useToast();
 
   const showSnooze = reason === 'timing';
+  // Lifted to component scope so JSX render can read it (not scoped to handleConfirm).
+  const isSnoozePath = showSnooze && !!snoozeDate;
+
+  // Pre-compute the TZ-correct nextActionAt whenever snoozeDate changes so both
+  // the form preview label and the post-submit toast derive from the same value.
+  const nextActionAt = snoozeDate
+    ? fromZonedTime(`${snoozeDate}T09:00:00`, APP_TZ).toISOString()
+    : null;
+
+  // Form preview label — formatInTimeZone so the displayed date is always in
+  // Mexico City local time, never UTC midnight shifted to the previous day.
+  const snoozePreviewLabel = nextActionAt
+    ? formatInTimeZone(parseISO(nextActionAt), APP_TZ, "EEEE, d 'de' MMMM", { locale: es })
+    : null;
 
   const handleConfirm = async () => {
     if (!firestore || !user || !prospect?.id || !reason) return;
@@ -60,10 +76,6 @@ export function MarcarPerdidoSheet({ prospect, open, onOpenChange }: MarcarPerdi
     const prospectRef = doc(firestore, 'prospects', prospect.id);
     const activitiesRef = collection(firestore, 'prospects', prospect.id, 'activities');
 
-    // Snooze path: timing reason + date chosen → do NOT close the prospect.
-    // Keep the current stage; only set nextActionAt and write a snoozed activity.
-    const isSnoozePath = showSnooze && !!snoozeDate;
-
     try {
       await runTransaction(firestore, async (tx) => {
         const snap = await tx.get(prospectRef);
@@ -72,11 +84,9 @@ export function MarcarPerdidoSheet({ prospect, open, onOpenChange }: MarcarPerdi
         if (current.updatedAt !== expectedUpdatedAt) throw new Error('conflict');
         const newActivityRef = doc(activitiesRef);
 
-        if (isSnoozePath) {
-          // Bug fix: snooze ≠ lost. Stage stays unchanged.
-          // Bug fix: anchor to 9 AM Mexico City to avoid UTC midnight date shift.
-          const nextActionAt = fromZonedTime(`${snoozeDate}T09:00:00`, APP_TZ).toISOString();
-
+        if (isSnoozePath && nextActionAt) {
+          // Snooze path: stage stays unchanged.
+          // nextActionAt already computed at component scope using fromZonedTime.
           tx.set(newActivityRef, {
             type: 'snoozed',
             payload: { until: nextActionAt, note: notes.trim() || null },
@@ -114,9 +124,10 @@ export function MarcarPerdidoSheet({ prospect, open, onOpenChange }: MarcarPerdi
         }
       });
 
-      if (isSnoozePath) {
-        const formatted = new Date(snoozeDate).toLocaleDateString('es-MX', { month: 'short', day: 'numeric', year: 'numeric' });
-        toast({ title: 'Prospecto pospuesto', description: `${prospect.companyName} reaparecerá el ${formatted}.` });
+      if (isSnoozePath && nextActionAt) {
+        // Toast label derived from nextActionAt (already TZ-correct) — never from raw snoozeDate.
+        const toastLabel = formatInTimeZone(parseISO(nextActionAt), APP_TZ, "d MMM yyyy", { locale: es });
+        toast({ title: 'Prospecto pospuesto', description: `${prospect.companyName} reaparecerá el ${toastLabel}.` });
       } else {
         toast({ title: 'Marcado como perdido', description: prospect.companyName });
       }
@@ -201,9 +212,9 @@ export function MarcarPerdidoSheet({ prospect, open, onOpenChange }: MarcarPerdi
                   className="h-8 text-sm"
                 />
               </div>
-              {snoozeDate && (
+              {snoozePreviewLabel && (
                 <p className="text-[11px] text-sky-700">
-                  Aparecerá en "Próximas acciones" el {new Date(snoozeDate).toLocaleDateString('es-MX', { weekday: 'long', month: 'long', day: 'numeric' })}.
+                  Aparecerá en &quot;Próximas acciones&quot; el {snoozePreviewLabel}.
                 </p>
               )}
             </div>

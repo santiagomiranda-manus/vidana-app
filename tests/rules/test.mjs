@@ -175,6 +175,27 @@ await expectSucceed('admin updates prospect',              setDoc(doc(ctx('admin
   createdAt: '2026-04-29T00:00:00.000Z', updatedAt: '2026-04-29T01:00:00.000Z',
   createdBy: 'admin1',
 }));
+console.log('\n# prospects — CRM close-won regression (Bug 2 guard)');
+// Regression test: isAdminLevel roles (coo, ceo, finanzas, accionista) must be able
+// to update a prospect to closed_won. Previously a client-side write to /companies
+// inside the same transaction would roll back for these roles because /companies
+// requires isUserAdmin (strict role === 'admin'). That write has been moved to the
+// onProspectStageWin Cloud Function. This test ensures the prospect update itself
+// is never gated on admin-only rules.
+const closeWonPayload = {
+  companyName: 'Seed Corp', companyNameNormalized: 'seed corp',
+  location: { city: 'CDMX', country: 'MX' },
+  stage: 'closed_won', stageEnteredAt: '2026-05-01T15:00:00.000Z',
+  linkedCompanyId: 'compA',
+  source: 'manual', addedVia: 'web', archived: false,
+  last_activity_at: '2026-05-01T15:00:00.000Z', last_activity_type: 'stage_change',
+  createdAt: '2026-04-29T00:00:00.000Z', updatedAt: '2026-05-01T15:00:00.000Z',
+  createdBy: 'admin1',
+};
+await expectSucceed('coo can mark prospect closed_won',       setDoc(doc(ctx('cooA'),  'prospects', 'p1'), closeWonPayload));
+await expectSucceed('ceo can mark prospect closed_won',       setDoc(doc(ctx('ceoA'),  'prospects', 'p1'), closeWonPayload));
+await expectSucceed('finanzas can mark prospect closed_won',  setDoc(doc(ctx('finA'),  'prospects', 'p1'), closeWonPayload));
+await expectSucceed('accionista can mark prospect closed_won',setDoc(doc(ctx('accA'),  'prospects', 'p1'), closeWonPayload));
 
 console.log('\n# prospects — non-admin denied');
 await expectFail('operations cannot read prospect',        getDoc(doc(ctx('opsA'),  'prospects', 'p1')));
