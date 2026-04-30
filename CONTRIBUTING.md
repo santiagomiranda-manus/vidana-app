@@ -159,7 +159,7 @@ cd ..
 
 ---
 
-## Working with AI tools
+## Working with AI tools (you operating an AI inside your local clone)
 
 If you're using Claude Code, Cursor, GitHub Copilot, or similar to write
 the actual code — that's encouraged, but still your responsibility. Two
@@ -172,6 +172,36 @@ guardrails:
 2. **The AI doesn't merge.** Even if it claims to have run tests, run
    them yourself locally. AI tools sometimes "say" tests passed when
    they ran a different command.
+
+## Working with autonomous AI agents (Manus, Devin, etc.)
+
+Agents that act on the repo on their own — opening PRs, committing,
+sometimes running CI — get tighter rules than humans. Per
+[`docs/agents/manus-system-prompt.md`](./docs/agents/manus-system-prompt.md),
+which you should paste into the agent's system prompt before letting it
+work on this repo.
+
+**Hard rules for any autonomous agent:**
+
+- **Never push to `main`.** Always branch as `manus/<short-desc>`,
+  `agent/<short-desc>`, etc. Branch protection enforces this for
+  non-admin accounts; agents must use a non-admin GitHub identity (see
+  the section below in `docs/agents/`).
+- **Always open a PR** with a clear summary of intent + the four pre-PR
+  checks already run.
+- **Tag commits with `Co-Authored-By:`** so the audit trail is unambiguous.
+  E.g. `Co-Authored-By: Manus <noreply@manus.im>`.
+- **Stop on ambiguity.** If an instruction can be interpreted two ways,
+  the agent must comment on the PR / issue and wait for Santiago, not
+  guess.
+- **Never bypass branch protection** even if the agent's GitHub account
+  somehow has admin rights.
+- **Never rotate or read secrets** (`.env*`, `service-account.json`,
+  `apphosting.yaml` env block, anything under `functions/secrets/`).
+- **CODEOWNERS-protected paths require Santiago's explicit approval** —
+  see `.github/CODEOWNERS`. Listed there: Firestore rules + indexes,
+  apphosting.yaml, Next.js middleware + config, Cloud Functions, MCP
+  servers, GitHub workflows.
 
 **Suggested AI prompt template** (for any feature):
 

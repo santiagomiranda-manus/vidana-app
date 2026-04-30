@@ -1,0 +1,57 @@
+# CODEOWNERS — paths that require @santiagomirandac97's review on every PR.
+#
+# These are the files where a wrong change can break production, leak
+# secrets, or open security holes. Branch protection on `main` is configured
+# with `require_code_owner_reviews: true`, so any PR that touches a path
+# listed below cannot merge without an approval from Santiago — even
+# from another collaborator with Write access.
+#
+# Order matters: GitHub picks the LAST matching rule for a given path.
+# Patterns use gitignore-style globs.
+#
+# To add a new high-risk path: append a line. To add a new code owner
+# (e.g., another co-founder), use space-separated handles.
+
+# ── Default owner: every PR pings Santiago ────────────────────────────────
+# (Doesn't require approval on every file — only the rules below mark
+# specific paths as `require_code_owner_reviews`. The default keeps Santiago
+# in the loop on everything for visibility.)
+*                                       @santiagomirandac97
+
+# ── Firestore: rules + indexes ────────────────────────────────────────────
+firestore.rules                         @santiagomirandac97
+firestore.indexes.json                  @santiagomirandac97
+storage.rules                           @santiagomirandac97
+tests/rules/**                          @santiagomirandac97
+
+# ── Deploy + runtime config ───────────────────────────────────────────────
+apphosting.yaml                         @santiagomirandac97
+firebase.json                           @santiagomirandac97
+.firebaserc                             @santiagomirandac97
+next.config.ts                          @santiagomirandac97
+next.config.js                          @santiagomirandac97
+middleware.ts                           @santiagomirandac97
+src/middleware.ts                       @santiagomirandac97
+
+# ── Cloud Functions (server code, runs with admin privileges) ─────────────
+functions/**                            @santiagomirandac97
+
+# ── MCP servers (act on Firestore on a user's behalf) ─────────────────────
+mcp-servers/**                          @santiagomirandac97
+
+# ── GitHub config (workflows, branch policies, code owners themselves) ────
+.github/**                              @santiagomirandac97
+
+# ── Auth + Firebase wrapper ───────────────────────────────────────────────
+src/firebase/**                         @santiagomirandac97
+src/context/user-profile-context.tsx    @santiagomirandac97
+src/lib/constants.ts                    @santiagomirandac97
+
+# ── Lockfile + package manifest (supply-chain) ────────────────────────────
+package.json                            @santiagomirandac97
+package-lock.json                       @santiagomirandac97
+functions/package.json                  @santiagomirandac97
+functions/package-lock.json             @santiagomirandac97
+
+# ── This file ─────────────────────────────────────────────────────────────
+.github/CODEOWNERS                      @santiagomirandac97
